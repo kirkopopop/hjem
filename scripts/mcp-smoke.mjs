@@ -54,7 +54,7 @@ async function call(name, args = {}) {
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "hjem-smoke", version: "1" } });
 const { tools } = await rpc("tools/list", {});
 const names = tools.map((t) => t.name).sort();
-check("tools/list", names.length === 15, names.join(", "));
+check("tools/list", names.length === 14, names.join(", "));
 check("no calendar tools", !names.some((n) => /calendar|event/i.test(n)));
 
 const hh = await call("get_household");
