@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/privacy"];
+// The connector endpoints check Claude's bearer token themselves, so they skip the cookie gate.
+const PUBLIC_PATHS = ["/login", "/auth", "/privacy", "/api/mcp", "/.well-known"];
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -37,6 +38,8 @@ export async function proxy(request: NextRequest) {
     url.search = "";
     const code = request.nextUrl.searchParams.get("code");
     if (path === "/onboarding" && code) url.searchParams.set("next", `/onboarding?code=${code}`);
+    // Claude's sign-in lands on the consent page; come back to it (with its authorization_id) after login.
+    if (path === "/oauth/consent") url.searchParams.set("next", path + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
   if (signedIn && path === "/login") {
