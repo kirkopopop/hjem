@@ -13,29 +13,47 @@ export const AUTH_METADATA_URL = `${SUPABASE_URL}/.well-known/oauth-authorizatio
 /** Where the RFC 9728 protected-resource document for the MCP endpoint lives. */
 export const resourceMetadataUrl = (origin: string) => `${origin}/.well-known/oauth-protected-resource${MCP_PATH}`;
 
+export type AuthOk = { sb: SupabaseClient; userId: string; clientId?: string };
+/** Why a request was turned away, safe to log: no token, only claim names/values that are not secret. */
+export type AuthFail = { response: Response; reason: string; detail?: Record<string, unknown> };
+
 /**
  * Checks Claude's bearer token (issued by Supabase's OAuth server) and returns a
  * Supabase client acting as that person, so RLS applies to every tool call.
  */
-export async function authenticate(req: Request): Promise<{ sb: SupabaseClient; userId: string } | Response> {
+export async function authenticate(req: Request): Promise<AuthOk | AuthFail> {
   const origin = new URL(req.url).origin;
-  const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  const challenge = (error?: string) =>
-    new Response(JSON.stringify({ error: error ?? "unauthorized" }), {
+  const header = req.headers.get("authorization");
+  const token = header?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const challenge = (reason: string, error?: string, detail?: Record<string, unknown>): AuthFail => ({
+    reason,
+    detail,
+    response: new Response(JSON.stringify({ error: error ?? "unauthorized" }), {
       status: 401,
       headers: {
         "content-type": "application/json",
         "www-authenticate": `Bearer resource_metadata="${resourceMetadataUrl(origin)}"${error ? `, error="${error}"` : ""}`,
       },
-    });
-  if (!token) return challenge();
+    }),
+  });
+  if (!token) return challenge(header ? "malformed_authorization_header" : "no_token");
 
   const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
   const { data, error } = await sb.auth.getClaims(token);
-  const sub = data?.claims?.sub;
-  if (error || !sub || data.claims.role !== "authenticated") return challenge("invalid_token");
-  return { sb, userId: sub };
+  if (error || !data) return challenge("token_rejected", "invalid_token", { error: error?.message ?? "no claims" });
+  const c = data.claims;
+  const shape = {
+    alg: data.header?.alg,
+    role: c.role,
+    aud: c.aud,
+    iss: c.iss,
+    client_id: (c as Record<string, unknown>).client_id,
+    expires_in_s: typeof c.exp === "number" ? c.exp - Math.floor(Date.now() / 1000) : undefined,
+  };
+  if (!c.sub) return challenge("no_sub", "invalid_token", shape);
+  if (c.role !== "authenticated") return challenge("wrong_role", "invalid_token", shape);
+  return { sb, userId: c.sub, clientId: shape.client_id as string | undefined };
 }
