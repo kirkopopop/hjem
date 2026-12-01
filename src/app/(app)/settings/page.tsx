@@ -75,7 +75,8 @@ export default function SettingsPage() {
   }
 
   async function signOut() {
-    await supabase().auth.signOut();
+    // This device only: a global sign-out would also revoke the Claude connector's session.
+    await supabase().auth.signOut({ scope: "local" });
     window.location.assign("/login");
   }
 
