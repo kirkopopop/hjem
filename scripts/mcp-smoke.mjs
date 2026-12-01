@@ -102,6 +102,7 @@ if (SUPABASE_URL && SUPABASE_KEY) {
   check("kr_people unreachable", kr.status === 404 || kr.status === 401, `HTTP ${kr.status}`);
 }
 
-console.log(`\nCleanup needed for the wish/purchase (no delete tools by design): ids ${w.id}, ${p.id}`);
+console.log(`\nCleanup needed (no delete tools for these by design): wish ${w.id}, purchase ${p.id}.`);
+console.log("The badge trigger may also have awarded a 'wish_granted' badge just now; delete it if it was the first.");
 console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed");
 process.exit(failed ? 1 : 0);
