@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { useApp } from "./AppProvider";
 import { Avatar, Icon } from "./Icon";
 import { calendarLabel, useCalendarData } from "@/lib/calendar";
-import { localISODate } from "@/lib/dates";
+import { intlLocale, localISODate } from "@/lib/dates";
 import type { CalendarRow } from "@/lib/types";
 
 const NOTICES: Record<string, "calConnected" | "calCancelled" | "calError"> = {
@@ -17,7 +17,7 @@ const NOTICES: Record<string, "calConnected" | "calCancelled" | "calError"> = {
 };
 
 export function CalendarSettings() {
-  const { t, userId, member, notify, fail } = useApp();
+  const { t, locale, userId, member, notify, fail, confirm } = useApp();
   const today = localISODate();
   const { calendars, accounts, sync, syncing, reload } = useCalendarData(today, today);
   const [busy, setBusy] = useState(false);
@@ -62,14 +62,14 @@ export function CalendarSettings() {
   }
 
   async function disconnect(accountId: string, email: string) {
-    if (!window.confirm(t("disconnectConfirm", { email }))) return;
+    if (!(await confirm({ title: t("disconnectConfirm", { email }), action: t("disconnect") }))) return;
     const { error } = await supabase().functions.invoke("google-calendar/disconnect", { body: { account_id: accountId } });
     if (error) fail(error.message);
     reload();
   }
 
   const fmt = (iso: string) =>
-    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }).format(
+    new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }).format(
       new Date(iso),
     );
 

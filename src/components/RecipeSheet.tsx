@@ -16,7 +16,7 @@ const num = (v: string, max: number) => {
 };
 
 export function RecipeSheet({ recipe, onClose, onPlan }: { recipe: Recipe | null; onClose: () => void; onPlan?: (r: Recipe) => void }) {
-  const { t, userId, household } = useApp();
+  const { t, userId, household, confirm } = useApp();
   const isNew = !recipe;
   const titleId = useId();
   const firstField = useRef<HTMLInputElement>(null);
@@ -79,7 +79,7 @@ export function RecipeSheet({ recipe, onClose, onPlan }: { recipe: Recipe | null
   }
 
   async function remove() {
-    if (!recipe || !window.confirm(`${t("delete")}?`)) return;
+    if (!recipe || !(await confirm({ title: t("deleteRecipeConfirm"), action: t("delete") }))) return;
     setBusy(true);
     await supabase().from("recipes").delete().eq("id", recipe.id);
     onClose();

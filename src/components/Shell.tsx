@@ -26,6 +26,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose: drops every in-memory store of the signed-out session
     if (!userId) window.location.assign("/login");
     else if (!household) router.replace("/onboarding");
   }, [ready, userId, household, router]);

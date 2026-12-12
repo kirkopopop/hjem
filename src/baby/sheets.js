@@ -1,6 +1,6 @@
 // Log and edit forms, one per kind, shown in a bottom sheet.
 import { esc, toLocalInput, fromLocalInput, hhmm, dayKey, fromKey } from './util.js';
-import { addEvent, updateEvent, deleteEvent, restoreEvent, events, state } from './store.js';
+import { addEvent, updateEvent, deleteEvent, restoreEvent, rowOf, events, state } from './store.js';
 import { openSheet, toast, describe } from './ui.js';
 import { TEXTURES, PORTIONS, REACTIONS, MILESTONES } from './foods.js';
 import { ICON } from './icons.js';
@@ -43,7 +43,7 @@ function bindCommon(root, close, existing, save) {
     del.addEventListener('click', () => {
       if (!armed) { armed = true; del.textContent = 'Tap again to delete'; setTimeout(() => { armed = false; del.textContent = 'Delete'; }, 3000); return; }
       const old = deleteEvent(existing.id); close();
-      if (old) { const { _s, _e, ...row } = old; toast(`Deleted ${describe(old).title.toLowerCase()}`, { label: 'Undo', run: () => restoreEvent(row) }); }
+      if (old) { const row = rowOf(old); toast(`Deleted ${describe(old).title.toLowerCase()}`, { label: 'Undo', run: () => restoreEvent(row) }); }
     });
   }
 }
@@ -264,7 +264,7 @@ export function growthSheet(existing) {
         for (const [k, v] of vals) { if (k === 'weight' && (v < 1 || v > 30)) return 'Weight should be in kg, e.g. 9.4.'; if (k !== 'weight' && (v < 25 || v > 120)) return `${k === 'head' ? 'Head' : 'Length'} should be in cm.`; }
         for (const [k, v] of vals) {
           const f = { kind: 'growth', subtype: k, started_at: iso(d), amount: v, unit: units[k], note, detail: { ...(existing?.detail || {}), where } };
-          existing ? updateEvent(existing.id, f) : addEvent(f);
+          if (existing) updateEvent(existing.id, f); else addEvent(f);
         }
         toast(existing ? 'Measurement updated' : `Saved ${vals.length} measurement${vals.length > 1 ? 's' : ''}`);
       });
@@ -287,7 +287,7 @@ export function milestoneSheet(existing) {
         const l = val(root, 'f-label'); const ds = val(root, 'f-date'); if (!l) return 'Describe the milestone.'; if (!ds) return 'Add a date.';
         const d = fromKey(ds); d.setHours(12);
         const f = { kind: 'milestone', started_at: iso(d), note: val(root, 'f-note') || null, detail: { ...(existing?.detail || {}), label: l } };
-        existing ? updateEvent(existing.id, f) : addEvent(f); toast(existing ? 'Milestone updated' : `Saved: ${l}`);
+        if (existing) updateEvent(existing.id, f); else addEvent(f); toast(existing ? 'Milestone updated' : `Saved: ${l}`);
       });
     },
   });

@@ -44,7 +44,7 @@ export function PurchaseSheet({
   draft?: PurchaseDraft;
   onClose: (saved?: Purchase) => void;
 }) {
-  const { t, userId, household, members, notify } = useApp();
+  const { t, userId, household, members, notify, confirm } = useApp();
   const isNew = !purchase;
   const titleId = useId();
   const firstField = useRef<HTMLInputElement>(null);
@@ -214,7 +214,7 @@ export function PurchaseSheet({
   }
 
   async function remove() {
-    if (!purchase || !window.confirm(t("deletePurchaseConfirm"))) return;
+    if (!purchase || !(await confirm({ title: t("deletePurchaseConfirm"), action: t("delete") }))) return;
     setBusy("save");
     const sb = supabase();
     const paths = [...purchase.files.map((f) => f.path), ...removed];

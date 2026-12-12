@@ -10,8 +10,8 @@ import { RecipeView } from "@/components/RecipeView";
 import { RecipeArt, RecipeMeta } from "@/components/RecipeBits";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { buzz } from "@/lib/prefs";
-import { seedPlatesOnce, seedPlatesRecipes } from "@/lib/recipeSeed";
-import { daysFromToday, formatDayMonth, formatWeekday, isoWeekNumber, localISODate, weekDates } from "@/lib/dates";
+import { PLATE_KEYS, seedPlatesOnce, seedPlatesRecipes } from "@/lib/recipeSeed";
+import { daysFromToday, formatDayMonth, formatWeekday, intlLocale, isoWeekNumber, localISODate, weekDates } from "@/lib/dates";
 import { CATEGORY_ORDER, guessCategory } from "@/lib/grocery";
 import { aggregateIngredients, fmtQty, groceryKey, parseIngredient } from "@/lib/ingredients";
 import type { Key } from "@/lib/i18n";
@@ -79,7 +79,7 @@ export default function MealsPage() {
   useEffect(() => {
     if (!hid || !userId) return;
     seedPlatesOnce(hid, userId).then((res) => {
-      if (res?.ok) {
+      if (res?.ok && res.count > 0) {
         notify(t("addedRecipes", { n: res.count }));
         loadRecipes();
       }
@@ -103,7 +103,7 @@ export default function MealsPage() {
   };
   const weekKcals = days.map(dayKcal).filter((k): k is number => k != null);
   const weekAvg = weekKcals.length ? Math.round(weekKcals.reduce((a, b) => a + b, 0) / weekKcals.length) : null;
-  const fmtN = (n: number) => new Intl.NumberFormat("en-GB").format(n);
+  const fmtN = (n: number) => new Intl.NumberFormat(intlLocale(locale)).format(n);
   const openCount = items.filter((i) => !i.checked).length;
   const dinnerDays = new Set(meals.filter((m) => m.slot === "dinner" && days.includes(m.date)).map((m) => m.date)).size;
 
@@ -132,19 +132,14 @@ export default function MealsPage() {
       items.filter((i) => i.from_plan && i.plan_week === week).map((i) => [groceryKey(i.name, i.qty, i.unit), i] as const),
     );
     const sb = supabase();
-    let added = 0;
-    let changed = 0;
-    let removed = 0;
     const inserts: Partial<GroceryItem>[] = [];
+    const updates: { id: string; qty: number | null; unit: string; note: string }[] = [];
     for (const n of needs) {
       const note = n.meals.join(", ").slice(0, 300);
       const ex = existing.get(n.key);
       if (ex) {
         existing.delete(n.key);
-        if (ex.qty !== n.qty || ex.unit !== n.unit || ex.note !== note) {
-          await sb.from("grocery_items").update({ qty: n.qty, unit: n.unit, note }).eq("id", ex.id);
-          changed++;
-        }
+        if (ex.qty !== n.qty || ex.unit !== n.unit || ex.note !== note) updates.push({ id: ex.id, qty: n.qty, unit: n.unit, note });
       } else {
         inserts.push({
           household_id: hid,
@@ -159,19 +154,21 @@ export default function MealsPage() {
         });
       }
     }
-    if (inserts.length) {
-      const { error } = await sb.from("grocery_items").insert(inserts);
-      if (error) fail(error.message);
-      else added = inserts.length;
-    }
     const stale = [...existing.values()].filter((i) => !i.checked).map((i) => i.id);
-    if (stale.length) {
-      await sb.from("grocery_items").delete().in("id", stale);
-      removed = stale.length;
-    }
+    // All writes at once; each part only counts if it actually went through.
+    const [insertRes, updateRes, deleteRes] = await Promise.all([
+      inserts.length ? sb.from("grocery_items").insert(inserts) : null,
+      Promise.all(updates.map(({ id, ...patch }) => sb.from("grocery_items").update(patch).eq("id", id))),
+      stale.length ? sb.from("grocery_items").delete().in("id", stale) : null,
+    ]);
+    const added = insertRes && !insertRes.error ? inserts.length : 0;
+    const changed = updateRes.filter((r) => !r.error).length;
+    const removed = deleteRes && !deleteRes.error ? stale.length : 0;
+    const firstError = insertRes?.error ?? updateRes.find((r) => r.error)?.error ?? deleteRes?.error;
     await loadItems();
     setSyncing(false);
-    notify(added || changed || removed ? t("groceriesUpdated", { added, changed, removed }) : t("groceriesUpToDate"), 3200);
+    if (firstError) fail(firstError.message);
+    else notify(added || changed || removed ? t("groceriesUpdated", { added, changed, removed }) : t("groceriesUpToDate"), 3200);
   }
 
   function freeSlot(date: string): MealSlot {
@@ -501,10 +498,13 @@ function Recipes({
           </li>
         ))}
       </ul>
-      <button type="button" className="btn secondary small" style={{ marginTop: 16 }} onClick={onRestore}>
-        <Icon name="repeat" size={16} />
-        {t("addPlatesRecipes")}
-      </button>
+      {/* Only while some library recipes are missing (deleted, or never added). */}
+      {loaded && PLATE_KEYS.some((k) => !recipes.some((r) => r.source_key === k)) && (
+        <button type="button" className="btn secondary small" style={{ marginTop: 16 }} onClick={onRestore}>
+          <Icon name="repeat" size={16} />
+          {t("addPlatesRecipes")}
+        </button>
+      )}
     </>
   );
 }
@@ -568,18 +568,42 @@ function Groceries({
     reload();
     notify(t("itemRemoved", { name: i.name }), {
       undo: async () => {
-        const { error: undoError } = await supabase().from("grocery_items").insert(i);
+        let { error: undoError } = await supabase().from("grocery_items").insert(i);
+        // The meal it came from was deleted meanwhile: put the item back on its own.
+        if (undoError?.code === "23503" && i.meal_id) {
+          ({ error: undoError } = await supabase().from("grocery_items").insert({ ...i, meal_id: null }));
+        }
         if (undoError) fail(undoError.message);
         reload();
       },
     });
   }
 
+  // Archives (not deletes) everything ticked off, so Undo just brings those rows back.
   async function clearChecked() {
     if (!household) return;
-    await supabase().from("grocery_items").update({ archived: true }).eq("household_id", household.id).eq("checked", true).eq("archived", false);
+    const { data, error } = await supabase()
+      .from("grocery_items")
+      .update({ archived: true })
+      .eq("household_id", household.id)
+      .eq("checked", true)
+      .eq("archived", false)
+      .select("id");
     setLocal({});
     reload();
+    if (error) {
+      fail(error.message);
+      return;
+    }
+    const ids = (data ?? []).map((r: { id: string }) => r.id);
+    if (!ids.length) return;
+    notify(t("clearedItems", { n: ids.length }), {
+      undo: async () => {
+        const { error: undoError } = await supabase().from("grocery_items").update({ archived: false }).in("id", ids);
+        if (undoError) fail(undoError.message);
+        reload();
+      },
+    });
   }
 
   const groups = CATEGORY_ORDER.map((c) => ({

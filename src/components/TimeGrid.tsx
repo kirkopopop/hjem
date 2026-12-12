@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "./AppProvider";
 import { fmtTime } from "@/lib/calendar";
-import { daysFromToday, localISODate } from "@/lib/dates";
+import { daysFromToday, intlLocale, localISODate } from "@/lib/dates";
 import type { CalendarEvent, CalendarRow } from "@/lib/types";
 
 const MIN_EVENT_MIN = 25;
@@ -115,7 +115,7 @@ export function TimeGrid({
   const perDay = useMemo(() => days.map((d) => ({ d, timed: layoutDay(events, d), allDay: allDayOn(events, d) })), [days, events]);
   const anyAllDay = perDay.some((x) => x.allDay.length);
   const cols = `52px repeat(${days.length}, minmax(0, 1fr))`;
-  const loc = "en-GB";
+  const loc = intlLocale(locale);
   const hourLabel = (h: number) => new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" }).format(new Date(2026, 0, 1, h));
   const nowMin = now.getHours() * 60 + now.getMinutes();
 

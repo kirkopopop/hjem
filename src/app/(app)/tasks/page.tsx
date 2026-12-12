@@ -56,7 +56,7 @@ function Column({
   status: TaskStatus;
   title: string;
   count: number;
-  onAdd: () => void;
+  onAdd: (() => void) | null;
   addLabel: string;
   empty: string | null;
   isTarget: boolean;
@@ -69,9 +69,11 @@ function Column({
         <h2>{title}</h2>
         <span className="col-count">{count}</span>
         <span className="grow" />
-        <button type="button" className="icon-btn small" aria-label={addLabel} onClick={onAdd}>
-          <Icon name="plus" size={18} stroke={2.2} />
-        </button>
+        {onAdd && (
+          <button type="button" className="icon-btn small" aria-label={addLabel} onClick={onAdd}>
+            <Icon name="plus" size={18} stroke={2.2} />
+          </button>
+        )}
       </div>
       {empty && <p className="drop-empty">{empty}</p>}
       <ul className="board-list">{children}</ul>
@@ -451,10 +453,15 @@ export default function TasksPage() {
               addLabel={t("addTo", { column: t(s) })}
               empty={emptyFor(s)}
               isTarget={!!dragging && target?.status === s && dragging.status !== s}
-              onAdd={() => {
-                setNewStatus(s);
-                setEditing("new");
-              }}
+              // New tasks start in To do or Doing; Done fills up by finishing them.
+              onAdd={
+                s === "done"
+                  ? null
+                  : () => {
+                      setNewStatus(s);
+                      setEditing("new");
+                    }
+              }
             >
               {!loaded &&
                 [0, 1, 2].slice(0, s === "todo" ? 3 : 2).map((i) => (

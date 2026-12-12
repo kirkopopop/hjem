@@ -13,7 +13,7 @@ import { WhoPicker } from "@/components/WhoPicker";
 import { RecipeArt } from "@/components/RecipeBits";
 import { EmptyState, SkeletonRows } from "@/components/ui";
 import { eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
-import { addDays, daysFromToday, formatDayMonth, formatWeekday, localISODate } from "@/lib/dates";
+import { addDays, daysFromToday, formatDayMonth, formatWeekday, intlLocale, localISODate } from "@/lib/dates";
 import { compareTasks } from "@/lib/tasks";
 import { useLiveSync } from "@/lib/useLiveSync";
 import { MealSheet } from "@/components/MealSheet";
@@ -23,6 +23,7 @@ const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
 
 const AGENDA_DAYS = 4;
 const MAX_EVENTS = 9;
+const UNDATED_SHOWN = 8;
 
 function greetingKey(h: number) {
   if (h >= 5 && h < 12) return "greetMorning" as const;
@@ -107,10 +108,10 @@ export default function HomePage() {
       load();
       return;
     }
-    // The row leaves the list, so offer a way back. Not for repeating tasks: finishing one
-    // already created the next occurrence in the database, and undoing would leave two.
+    // The row leaves the list, so offer a way back. For a repeating task, reopening it also
+    // removes the next copy that finishing created (tasks_after_reopen in the database).
     notify(t("niceDone"), {
-      undo: task.repeat ? undefined : async () => {
+      undo: async () => {
         setTasks((prev) => (prev.some((x) => x.id === task.id) ? prev : [...prev, task]));
         setDoneToday((n) => Math.max(0, n - 1));
         const { error: undoError } = await supabase()
@@ -132,7 +133,7 @@ export default function HomePage() {
   const ongoingIds = new Set(ongoing.map((e) => e.id));
   const todayTimed = eventsOnDay(shownEvents, today).filter((e) => !e.all_day);
   // What is on now or next today, and how Oscar is doing, said in words.
-  const hm = (d: Date | string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
+  const hm = (d: Date | string) => new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
   const nowEvent = todayTimed.find((e) => new Date(e.starts_at) <= now && new Date(e.ends_at) > now);
   const nextEvent = todayTimed.filter((e) => new Date(e.starts_at) > now).sort((x, y) => +new Date(x.starts_at) - +new Date(y.starts_at))[0];
   const eventLine = nowEvent
@@ -155,10 +156,9 @@ export default function HomePage() {
   const todayTasks = tasks
     .filter((x) => x.due_date && daysFromToday(x.due_date) <= 0)
     .sort(compareTasks);
-  const undatedTasks = tasks
-    .filter((x) => !x.due_date)
-    .sort(compareTasks)
-    .slice(0, 8);
+  const undatedAll = tasks.filter((x) => !x.due_date).sort(compareTasks);
+  const undatedTasks = undatedAll.slice(0, UNDATED_SHOWN);
+  const undatedHidden = undatedAll.length - undatedTasks.length;
   const openToday = todayTasks.filter((x) => !leaving.includes(x.id)).length;
   const totalToday = openToday + doneToday;
 
@@ -212,8 +212,8 @@ export default function HomePage() {
     if (n === 1) return t("tomorrow");
     return `${formatWeekday(iso, locale)} · ${formatDayMonth(iso, locale)}`;
   };
-  const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(now);
-  const dateLong = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(now);
+  const clock = new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }).format(now);
+  const dateLong = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", day: "numeric", month: "long" }).format(now);
   const people = members.filter((m) => m.role !== "device");
   const greeting = t(greetingKey(now.getHours()));
   const title = !isDevice && profile?.display_name ? t("greetName", { greeting, name: profile.display_name }) : greeting;
@@ -333,6 +333,12 @@ export default function HomePage() {
               <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 8 }}>
                 {undatedTasks.map(renderTask)}
               </ul>
+              {/* Say what didn't fit, and where it is. */}
+              {undatedHidden > 0 && (
+                <Link href="/tasks" className="small home-more">
+                  {t("moreOnTasks", { n: undatedHidden })}
+                </Link>
+              )}
             </>
           )}
         </section>

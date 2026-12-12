@@ -10,7 +10,15 @@ import { SettingRow, Switch } from "@/components/ui";
 import { BabyMount } from "@/components/BabyMount";
 import { canVibrate, usePrefs, type ThemePref } from "@/lib/prefs";
 
-const COLORS = ["#2F62C8", "#C2621B", "#24695C", "#7A4FB8", "#B0306A", "#5C6B12"];
+// Each colour has a name, so screen readers say "Blue" rather than "#2F62C8".
+const COLORS = [
+  ["#2F62C8", "colourBlue"],
+  ["#C2621B", "colourOrange"],
+  ["#24695C", "colourGreen"],
+  ["#7A4FB8", "colourPurple"],
+  ["#B0306A", "colourPink"],
+  ["#5C6B12", "colourOlive"],
+] as const;
 
 export default function SettingsPage() {
   const { t, userId, profile, household, members, updateProfile, celebrate } = useApp();
@@ -65,6 +73,7 @@ export default function SettingsPage() {
 
   async function saveName(e: React.FormEvent) {
     e.preventDefault();
+    setError(null);
     const err = await updateProfile({ display_name: name.trim() });
     if (err) setError(err);
     else {
@@ -77,6 +86,7 @@ export default function SettingsPage() {
   async function signOut() {
     // This device only: a global sign-out would also revoke the Claude connector's session.
     await supabase().auth.signOut({ scope: "local" });
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose: drops every in-memory store of the signed-out session
     window.location.assign("/login");
   }
 
@@ -100,7 +110,10 @@ export default function SettingsPage() {
           <form className="row" onSubmit={saveName} style={{ alignItems: "flex-end" }}>
             <label className="field grow">
               <span>{t("displayName")}</span>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
+              <input className="input" value={name} onChange={(e) => {
+                  setName(e.target.value);
+                  setError(null);
+                }} maxLength={40} required />
             </label>
             <button type="submit" className="btn secondary" disabled={!name.trim() || name.trim() === profile?.display_name}>
               {nameSaved ? t("saved") : t("save")}
@@ -109,15 +122,20 @@ export default function SettingsPage() {
           <div className="field">
             <span>{t("colour")}</span>
             <div className="swatches" role="group" aria-label={t("colour")}>
-              {COLORS.map((c) => (
+              {COLORS.map(([c, name]) => (
                 <button
                   key={c}
                   type="button"
                   className="swatch"
                   style={{ background: c }}
-                  aria-label={c}
+                  aria-label={t(name)}
+                  title={t(name)}
                   aria-pressed={profile?.color.toUpperCase() === c}
-                  onClick={() => updateProfile({ color: c })}
+                  onClick={async () => {
+                    setError(null);
+                    const err = await updateProfile({ color: c });
+                    if (err) setError(err);
+                  }}
                 />
               ))}
             </div>

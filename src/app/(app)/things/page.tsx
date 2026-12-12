@@ -97,6 +97,10 @@ export default function WishlistPage() {
       return;
     }
     if (status === "bought" && !item.purchase_id) setPrompt({ ...item, ...patch });
+    // Un-buying a tracked item keeps its purchase record (receipt, warranty, files): say so, and offer the way back.
+    if (status === "wanted" && item.purchase_id) {
+      notify(t("backOnWishlist", { title: item.title }), { undo: () => setStatus({ ...item, ...patch }, "bought") });
+    }
   }
 
   const matches = (x: WishItem) => filter === ALL || (filter === "" ? x.for_user_id === null : x.for_user_id === filter);

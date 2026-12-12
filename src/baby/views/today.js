@@ -71,7 +71,7 @@ export function render(root) {
 }
 
 // The Sleep tile opens the manual form (or the running sleep); the hero button handles start/stop.
-function openSleepChoice(cur) { cur.running ? editEvent(cur.running) : sleepSheet(null); }
+function openSleepChoice(cur) { if (cur.running) editEvent(cur.running); else sleepSheet(null); }
 
 // Build actogram rows for given days (Date objects), with tooltips and edit on click.
 export function dayRows(ev, days, now = new Date()) {

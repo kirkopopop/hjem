@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 import { EventSheet } from "@/components/EventSheet";
 import { TimeGrid } from "@/components/TimeGrid";
 import { calendarLabel, eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
-import { addDays, daysFromToday, formatDayMonth, formatWeekday, localISODate, mondayOf } from "@/lib/dates";
+import { addDays, daysFromToday, formatDayMonth, formatWeekday, intlLocale, localISODate, mondayOf } from "@/lib/dates";
 
 type View = "day" | "week";
 const VIEW_KEY = "hjem-calendar-view";
@@ -46,7 +46,7 @@ export default function CalendarPage() {
     [events, byId, hidden],
   );
 
-  const loc = "en-GB";
+  const loc = intlLocale(locale);
   const title =
     view === "day"
       ? daysFromToday(selected) === 0

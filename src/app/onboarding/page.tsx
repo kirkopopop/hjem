@@ -23,6 +23,7 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     if (!ready) return;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose: drops every in-memory store of the signed-out session
     if (!userId) window.location.assign("/login");
     else if (household) router.replace("/home");
   }, [ready, userId, household, router]);
@@ -56,6 +57,7 @@ export default function OnboardingPage() {
   async function signOut() {
     // This device only: a global sign-out would also revoke the Claude connector's session.
     await supabase().auth.signOut({ scope: "local" });
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose: drops every in-memory store of the signed-out session
     window.location.assign("/login");
   }
 

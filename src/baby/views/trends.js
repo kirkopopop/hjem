@@ -35,7 +35,7 @@ export function render(root) {
         <div class="seg" role="group" aria-label="Range">${RANGES.map(([k, l]) => `<button data-range="${k}" aria-pressed="${ui.range === k}">${l}</button>`).join('')}</div>
       </div><p class="note">${esc(fmtDate(fromKey(from)))} – ${esc(fmtDate(fromKey(to)))}, complete days</p></section>`;
   let body = '';
-  if (ui.tab === 'overview') body = overview(m, st, prev, from, to);
+  if (ui.tab === 'overview') body = overview(m, st, prev);
   if (ui.tab === 'sleep') body = sleepTab(m, st, prev);
   if (ui.tab === 'feeding') body = feedingTab(m, st, prev, from, to);
   if (ui.tab === 'growth') body = growthTab(m);
@@ -48,7 +48,7 @@ export function render(root) {
 
 // ---------------- overview ----------------
 function kpiTile(label, val, unit, d, chip) { return `<div class="kpi"><div class="label">${esc(label)}</div><div class="val">${val}<small>${esc(unit)}</small></div><div class="delta">${esc(d || '')}</div>${chip ? `<div><span class="chip ${chip[0]}">${esc(chip[1])}</span></div>` : ''}</div>`; }
-function overview(m, st, prev, from, to) {
+function overview(m, st, prev) {
   const sc = scorecard(m, st);
   const tiles = [
     kpiTile('Night sleep', fmt1(st.nightH), 'h', delta(st.nightH, prev.nightH, ' h')),

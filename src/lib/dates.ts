@@ -1,5 +1,8 @@
 import type { Locale } from "./i18n";
 
+/** The Intl locale for an app language. English uses British forms (24-hour clock, day before month). */
+export const intlLocale = (l: Locale) => (l === "en" ? "en-GB" : l);
+
 export function localISODate(d = new Date()) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -18,8 +21,8 @@ export function daysFromToday(iso: string) {
   return Math.round((parseISODate(iso).getTime() - today.getTime()) / 86_400_000);
 }
 
-export function formatShortDate(iso: string, _locale: Locale) {
-  return new Intl.DateTimeFormat("en-GB", {
+export function formatShortDate(iso: string, locale: Locale) {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -57,12 +60,12 @@ export function isoWeekNumber(iso: string) {
   return 1 + Math.round(((d.getTime() - firstThursday.getTime()) / 86_400_000 - 3 + ((firstThursday.getDay() + 6) % 7)) / 7);
 }
 
-export function formatWeekday(iso: string, _locale: Locale) {
-  return new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(parseISODate(iso));
+export function formatWeekday(iso: string, locale: Locale) {
+  return new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long" }).format(parseISODate(iso));
 }
 
-export function formatDayMonth(iso: string, _locale: Locale) {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(parseISODate(iso));
+export function formatDayMonth(iso: string, locale: Locale) {
+  return new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(parseISODate(iso));
 }
 
 /** Monday of the week containing the given date. */
