@@ -12,10 +12,10 @@ export function RecipeArt({ recipe, title, className = "" }: { recipe?: Pick<Rec
   }
   return (
     <svg className={`recipe-art ${className}`} viewBox="0 0 160 120" aria-hidden="true">
-      <circle cx="80" cy="64" r="50" fill="rgba(40,60,45,0.12)" />
-      <circle cx="80" cy="60" r="50" fill="#FFFFFF" stroke="#DDE3DB" strokeWidth="1.2" />
-      <circle cx="80" cy="60" r="39" fill="none" stroke="#DDE3DB" strokeWidth="1" />
-      <text x="80" y="71" textAnchor="middle" fontSize="30" fontWeight="800" fill="#1e6b5c" fontFamily="'Plus Jakarta Sans', system-ui, sans-serif">
+      <circle cx="80" cy="64" r="50" fill="rgba(31,30,27,0.12)" />
+      <circle cx="80" cy="60" r="50" fill="#FFFFFF" stroke="#E3DDD2" strokeWidth="1.2" />
+      <circle cx="80" cy="60" r="39" fill="none" stroke="#E3DDD2" strokeWidth="1" />
+      <text x="80" y="71" textAnchor="middle" fontSize="30" fontWeight="800" style={{ fill: "var(--logo-b)", fontFamily: "var(--font)" }}>
         {name.trim().charAt(0).toUpperCase()}
       </text>
     </svg>

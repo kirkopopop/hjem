@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import { Icon } from "./Icon";
 import { BADGES } from "@/lib/badges";
 
-const COLORS = ["#2a8a76", "#f3b48a", "#e8b955", "#5e9e4c", "#4f63b8", "#e0607e", "#7a4fb8"];
+// The first colour follows the palette, so confetti matches the app.
+const COLORS = ["var(--accent)", "#f3b48a", "#e8b955", "#5e9e4c", "#4f63b8", "#e0607e", "#7a4fb8"];
 
 export type Piece = { dx: number; dy: number; r: number; c: string; d: number; w: number; s: "sq" | "dot" | "bar" };
 export type Burst = { id: number; x: number; y: number; pieces: Piece[] };

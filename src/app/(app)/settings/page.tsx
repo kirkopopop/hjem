@@ -8,7 +8,7 @@ import { Avatar, Icon } from "@/components/Icon";
 import { CalendarSettings, WallSettings } from "@/components/CalendarSettings";
 import { SettingRow, Switch } from "@/components/ui";
 import { BabyMount } from "@/components/BabyMount";
-import { canVibrate, usePrefs, type ThemePref } from "@/lib/prefs";
+import { canVibrate, usePrefs, type PalettePref, type ThemePref } from "@/lib/prefs";
 
 // Each colour has a name, so screen readers say "Blue" rather than "#2F62C8".
 const COLORS = [
@@ -167,6 +167,20 @@ export default function SettingsPage() {
             ).map(([v, icon, label]) => (
               <button key={v} type="button" aria-pressed={prefs.theme === v} onClick={() => setPref("theme", v as ThemePref)}>
                 <Icon name={icon} size={17} />
+                {t(label)}
+              </button>
+            ))}
+          </div>
+          {/* Colour scheme: each phone picks its own, so the household can differ. */}
+          <div className="segmented palette-seg" role="group" aria-label={t("palette")}>
+            {(
+              [
+                ["fir", "paletteFir"],
+                ["fjord", "paletteFjord"],
+              ] as const
+            ).map(([v, label]) => (
+              <button key={v} type="button" aria-pressed={prefs.palette === v} onClick={() => setPref("palette", v as PalettePref)}>
+                <span className={`palette-dot ${v}`} aria-hidden="true" />
                 {t(label)}
               </button>
             ))}

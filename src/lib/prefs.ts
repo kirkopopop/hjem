@@ -5,14 +5,18 @@ import { PREFS_KEY as KEY, THEME_COLORS } from "./theme";
 
 /** Per-device display preferences. They live in this browser only, like the wall-tablet setting. */
 export type ThemePref = "system" | "light" | "dark";
+/** Colour scheme. Each phone picks its own; Fir (green) is the default, Fjord is blue. */
+export type PalettePref = "fir" | "fjord";
+export const PALETTES: readonly PalettePref[] = ["fir", "fjord"];
 export type Prefs = {
   theme: ThemePref;
+  palette: PalettePref;
   celebrations: boolean;
   haptics: boolean;
   reduceMotion: boolean;
 };
 
-const DEFAULTS: Prefs = { theme: "system", celebrations: true, haptics: true, reduceMotion: false };
+const DEFAULTS: Prefs = { theme: "system", palette: "fir", celebrations: true, haptics: true, reduceMotion: false };
 
 let cache: Prefs | null = null;
 const listeners = new Set<() => void>();
@@ -36,12 +40,13 @@ function systemDark() {
   }
 }
 
-/** Puts the chosen theme and motion setting on <html> and the browser chrome. */
+/** Puts the chosen theme, palette and motion setting on <html> and the browser chrome. */
 export function applyPrefs(p: Prefs = read()) {
   const dark = p.theme === "dark" || (p.theme === "system" && systemDark());
   const root = document.documentElement;
   root.dataset.theme = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
+  root.dataset.palette = PALETTES.includes(p.palette) ? p.palette : DEFAULTS.palette;
   if (p.reduceMotion) root.dataset.motion = "reduced";
   else delete root.dataset.motion;
   const color = dark ? THEME_COLORS.dark : THEME_COLORS.light;

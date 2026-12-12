@@ -311,15 +311,15 @@ export function Avatar({ name, color, size = 32 }: { name: string; color: string
   );
 }
 
-/** The hjem mark: a little house in a rounded tile. */
+/** The hjem mark: a little house in a rounded tile, in the chosen palette (--logo-a/b). */
 export function LogoMark({ size = 32 }: { size?: number }) {
   const id = useId().replace(/:/g, "");
   return (
     <svg className="logo-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <defs>
         <linearGradient id={`hjem-g${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2a8a76" />
-          <stop offset="1" stopColor="#17564a" />
+          <stop offset="0" style={{ stopColor: "var(--logo-a, #3d7d58)" }} />
+          <stop offset="1" style={{ stopColor: "var(--logo-b, #25503a)" }} />
         </linearGradient>
       </defs>
       <rect width="32" height="32" rx="9.5" fill={`url(#hjem-g${id})`} />
