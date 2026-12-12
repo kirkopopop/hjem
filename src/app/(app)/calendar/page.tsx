@@ -39,6 +39,7 @@ export default function CalendarPage() {
   }
 
   const shown = calendars.filter((c) => c.visible);
+  const canWrite = calendars.some((c) => c.visible && c.can_write);
   const byId = useMemo(() => new Map(calendars.map((c) => [c.id, c])), [calendars]);
   const visibleEvents = useMemo(
     () => events.filter((e) => byId.get(e.calendar_id)?.visible && !hidden.includes(e.calendar_id)),
@@ -52,7 +53,6 @@ export default function CalendarPage() {
         ? `${t("today")} · ${formatDayMonth(selected, locale)}`
         : `${formatWeekday(selected, locale)} · ${formatDayMonth(selected, locale)}`
       : `${formatDayMonth(week[0], locale)} – ${formatDayMonth(week[6], locale)}`;
-  const monthLabel = new Intl.DateTimeFormat(loc, { month: "long", year: "numeric" }).format(new Date(`${selected}T12:00:00`));
   const step = view === "day" ? 1 : 7;
   const isCurrent = view === "day" ? selected === localISODate() : week.includes(localISODate());
 
@@ -77,7 +77,7 @@ export default function CalendarPage() {
     <div className="cal-page">
       <div className="page-head">
         <div>
-          <span className="eyebrow" style={{ textTransform: "capitalize" }}>{monthLabel}</span>
+          <span className="eyebrow" aria-live="polite">{title}</span>
           <h1 className="page-title">{t("calendar")}</h1>
         </div>
         <button type="button" className="icon-btn round" aria-label={t("refresh")} onClick={() => sync(true)} disabled={syncing}>
@@ -120,8 +120,6 @@ export default function CalendarPage() {
           </button>
         </div>
       </div>
-
-      <h2 className="cal-range" aria-live="polite">{title}</h2>
 
       {view === "day" && (
         <div className="week-days" style={{ marginBottom: 10 }}>
@@ -175,10 +173,12 @@ export default function CalendarPage() {
         />
       )}
 
-      <button type="button" className="fab" onClick={() => setAdding(true)}>
-        <Icon name="plus" size={20} stroke={2.2} />
-        {t("addEvent")}
-      </button>
+      {canWrite && (
+        <button type="button" className="fab" onClick={() => setAdding(true)}>
+          <Icon name="plus" size={20} stroke={2.2} />
+          {t("addEvent")}
+        </button>
+      )}
 
       {adding && <EventSheet date={selected} calendars={calendars} onClose={() => setAdding(false)} />}
     </div>

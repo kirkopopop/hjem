@@ -7,12 +7,13 @@ import { Avatar, Icon } from "@/components/Icon";
 import { EmptyState, SkeletonRows } from "@/components/ui";
 import { PurchaseSheet } from "@/components/PurchaseSheet";
 import type { Purchase, PurchaseCategory } from "@/lib/types";
+import { useLiveSync } from "@/lib/useLiveSync";
 import { CATEGORIES, categoryIcon, formatLongDate, formatMoney, formatMonthYear, timeLeft, warrantyState } from "@/lib/things";
 
 type Sort = "recent" | "warranty";
 
 export default function PurchasesPage() {
-  const { t, household, member, notify } = useApp();
+  const { t, household, member, fail } = useApp();
   const [items, setItems] = useState<Purchase[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Purchase | null | "new">(null);
@@ -30,34 +31,17 @@ export default function PurchasesPage() {
       .eq("household_id", hid)
       .order("purchased_on", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false });
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     setItems((data ?? []) as Purchase[]);
     setLoaded(true);
-  }, [hid, notify, t]);
+  }, [hid, fail]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
     load();
   }, [load]);
 
-  // Live sync.
-  useEffect(() => {
-    if (!hid) return;
-    const sb = supabase();
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => {
-      if (pending) clearTimeout(pending);
-      pending = setTimeout(load, 150);
-    };
-    const ch = sb
-      .channel(`purchases-${hid}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "purchases", filter: `household_id=eq.${hid}` }, refresh)
-      .subscribe();
-    return () => {
-      if (pending) clearTimeout(pending);
-      sb.removeChannel(ch);
-    };
-  }, [hid, load]);
+  useLiveSync(hid, "purchases", { purchases: load });
 
   // Deep link: /things/purchases?open=<id> opens that purchase.
   useEffect(() => {

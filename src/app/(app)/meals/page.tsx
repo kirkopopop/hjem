@@ -15,6 +15,7 @@ import { daysFromToday, formatDayMonth, formatWeekday, isoWeekNumber, localISODa
 import { CATEGORY_ORDER, guessCategory } from "@/lib/grocery";
 import { aggregateIngredients, fmtQty, groceryKey, parseIngredient } from "@/lib/ingredients";
 import type { Key } from "@/lib/i18n";
+import { useLiveSync } from "@/lib/useLiveSync";
 import type { GroceryCategory, GroceryItem, Meal, MealSlot, Recipe } from "@/lib/types";
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
@@ -22,7 +23,7 @@ type View = "plan" | "groceries" | "recipes";
 type Editing = { meal: Meal | null; date: string; slot: MealSlot; recipe?: Recipe | null };
 
 export default function MealsPage() {
-  const { t, locale, userId, household, member, notify, celebrate } = useApp();
+  const { t, locale, userId, household, member, notify, fail, celebrate } = useApp();
   const [view, setView] = useState<View>("plan");
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [itemsLoaded, setItemsLoaded] = useState(false);
@@ -86,28 +87,7 @@ export default function MealsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hid, userId]);
 
-  useEffect(() => {
-    if (!hid) return;
-    const sb = supabase();
-    const filter = `household_id=eq.${hid}`;
-    const ch = sb
-      .channel(`meals-${hid}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "meals", filter }, () => loadMeals())
-      .on("postgres_changes", { event: "*", schema: "public", table: "grocery_items", filter }, () => loadItems())
-      .on("postgres_changes", { event: "*", schema: "public", table: "recipes", filter }, () => loadRecipes())
-      .subscribe();
-    const onFocus = () => {
-      if (document.visibilityState === "visible") {
-        loadMeals();
-        loadItems();
-      }
-    };
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      document.removeEventListener("visibilitychange", onFocus);
-      sb.removeChannel(ch);
-    };
-  }, [hid, loadMeals, loadItems, loadRecipes]);
+  useLiveSync(hid, "meals", { meals: loadMeals, grocery_items: loadItems, recipes: loadRecipes });
 
   const mealAt = (date: string, slot: MealSlot) => meals.find((m) => m.date === date && m.slot === slot);
   // A slot can hold several meals (e.g. porridge and a smoothie for breakfast); oldest first.
@@ -132,7 +112,7 @@ export default function MealsPage() {
     setMeals((prev) => prev.map((m) => (m.id === meal.id ? { ...m, cooked: !m.cooked } : m)));
     const { error } = await supabase().from("meals").update({ cooked: !meal.cooked }).eq("id", meal.id);
     if (error) {
-      notify(t("somethingWrong", { msg: error.message }));
+      fail(error.message);
       loadMeals();
     }
   }
@@ -181,7 +161,7 @@ export default function MealsPage() {
     }
     if (inserts.length) {
       const { error } = await sb.from("grocery_items").insert(inserts);
-      if (error) notify(t("somethingWrong", { msg: error.message }));
+      if (error) fail(error.message);
       else added = inserts.length;
     }
     const stale = [...existing.values()].filter((i) => !i.checked).map((i) => i.id);
@@ -234,15 +214,23 @@ export default function MealsPage() {
     <div className="meals-page">
       <div className="page-head">
         <div>
-          <span className="eyebrow">
-            {view === "recipes"
-              ? `${t("recipes")} · ${recipes.length}`
-              : `${offset === 0 ? t("thisWeek") : t("weekLabel", { n: isoWeekNumber(days[0]) })} · ${formatDayMonth(days[0], locale)} – ${formatDayMonth(days[6], locale)}`}
-          </span>
+          {/* The week only matters to the plan; the grocery list and recipes aren't tied to one. */}
+          {view !== "groceries" && (
+            <span className="eyebrow" aria-live="polite">
+              {view === "recipes"
+                ? `${t("recipes")} · ${recipes.length}`
+                : `${offset === 0 ? t("thisWeek") : t("weekLabel", { n: isoWeekNumber(days[0]) })} · ${formatDayMonth(days[0], locale)} – ${formatDayMonth(days[6], locale)}`}
+            </span>
+          )}
           <h1 className="page-title">{t("meals")}</h1>
         </div>
-        {view !== "recipes" && (
+        {view === "plan" && (
           <div className="row" style={{ gap: 6 }}>
+            {offset !== 0 && (
+              <button type="button" className="btn small secondary" onClick={() => setOffset(0)}>
+                {t("thisWeek")}
+              </button>
+            )}
             <button type="button" className="icon-btn round" aria-label={t("prevWeek")} onClick={() => setOffset((o) => o - 1)}>
               <Icon name="chevronLeft" size={18} stroke={2.2} />
             </button>
@@ -275,6 +263,7 @@ export default function MealsPage() {
               // Days gone by with nothing on them shrink to one line, so today is near the top.
               const past = daysFromToday(date) < 0;
               const empty = groups.every((g) => g.length === 0);
+              const open = SLOTS.filter((_, i) => groups[i].length === 0);
               return (
                 <li key={date} className={`day-card${today ? " is-today" : ""}${past ? " is-past" : ""}${past && empty ? " is-empty" : ""}`}>
                   <div className="day-head">
@@ -282,32 +271,34 @@ export default function MealsPage() {
                     <span className="day-date">{today ? t("today") : formatDayMonth(date, locale)}</span>
                     <span className="grow" />
                     {dayKcal(date) != null && <span className="day-kcal">{t("dayKcal", { n: fmtN(dayKcal(date)!) })}</span>}
-                    {past && empty && (
-                      <button
-                        type="button"
-                        className="icon-btn small day-add"
-                        aria-label={t("addSlotOn", { slot: t("dinner"), day: formatWeekday(date, locale) })}
-                        onClick={() => setEditing({ meal: null, date, slot: "dinner" })}
-                      >
-                        <Icon name="plus" size={16} stroke={2.2} />
-                      </button>
-                    )}
+                    {/* Always one quiet way to add another meal (a second breakfast, a past day); the sheet picks the slot. */}
+                    <button
+                      type="button"
+                      className="icon-btn small day-add"
+                      aria-label={t("addMealOn", { day: formatWeekday(date, locale) })}
+                      onClick={() => setEditing({ meal: null, date, slot: freeSlot(date) })}
+                    >
+                      <Icon name="plus" size={16} stroke={2.2} />
+                    </button>
                   </div>
                   {groups.map((list) => list.map((m, i) => renderMeal(m, i === 0)))}
-                  <div className="plan-add" role="group" aria-label={t("planMeals")}>
-                    {SLOTS.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className="plan-empty"
-                        aria-label={t("addSlotOn", { slot: t(s), day: formatWeekday(date, locale) })}
-                        onClick={() => setEditing({ meal: null, date, slot: s })}
-                      >
-                        <Icon name="plus" size={14} stroke={2.4} />
-                        {t(s)}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Today and ahead: a labelled button only for the meals still to plan. */}
+                  {!past && open.length > 0 && (
+                    <div className="plan-add" role="group" aria-label={t("planMeals")}>
+                      {open.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className="plan-empty"
+                          aria-label={t("addSlotOn", { slot: t(s), day: formatWeekday(date, locale) })}
+                          onClick={() => setEditing({ meal: null, date, slot: s })}
+                        >
+                          <Icon name="plus" size={14} stroke={2.4} />
+                          {t(s)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -356,7 +347,7 @@ export default function MealsPage() {
             notify(t("addingRecipes"));
             const res = await seedPlatesRecipes(hid, userId);
             if (res.ok) notify(t("addedRecipes", { n: res.count }));
-            else notify(t("somethingWrong", { msg: res.error }));
+            else fail(res.error);
             loadRecipes();
           }}
         />
@@ -531,7 +522,7 @@ function Groceries({
   label: (c: GroceryCategory) => string;
   unitLabel: (u: string) => string;
 }) {
-  const { t, locale, userId, household, notify } = useApp();
+  const { t, locale, userId, household, notify, fail } = useApp();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<GroceryCategory | null>(null);
   const [local, setLocal] = useState<Record<string, boolean>>({});
@@ -547,7 +538,7 @@ function Groceries({
     const { error } = await supabase()
       .from("grocery_items")
       .insert({ household_id: household.id, name: parsed.name || name.trim(), qty: parsed.qty, unit: parsed.qty == null ? "" : parsed.unit, category, created_by: userId });
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     setName("");
     setPicked(null);
     reload();
@@ -558,7 +549,7 @@ function Groceries({
     if (next) buzz(10);
     setLocal((s) => ({ ...s, [i.id]: next }));
     const { error } = await supabase().from("grocery_items").update({ checked: next }).eq("id", i.id);
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     await reload();
     setLocal((s) => {
       const copy = { ...s };
@@ -567,9 +558,21 @@ function Groceries({
     });
   }
 
+  // One tap removes; the toast offers to put it back exactly as it was.
   async function removeItem(i: GroceryItem) {
-    await supabase().from("grocery_items").delete().eq("id", i.id);
+    const { error } = await supabase().from("grocery_items").delete().eq("id", i.id);
+    if (error) {
+      fail(error.message);
+      return;
+    }
     reload();
+    notify(t("itemRemoved", { name: i.name }), {
+      undo: async () => {
+        const { error: undoError } = await supabase().from("grocery_items").insert(i);
+        if (undoError) fail(undoError.message);
+        reload();
+      },
+    });
   }
 
   async function clearChecked() {

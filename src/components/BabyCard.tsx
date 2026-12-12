@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "./AppProvider";
 import { Icon } from "./Icon";
 import { useBaby } from "@/baby/useBaby";
-import { addEvent, events, updateEvent } from "@/baby/store";
+import { addEvent, deleteEvent, events, updateEvent } from "@/baby/store";
 import { current, model, predictNext } from "@/baby/analytics";
 import { dur, hhmm } from "@/baby/util";
 
@@ -32,14 +32,16 @@ export function BabyCard() {
   const r = cur.running;
   const since = r ? r._s : cur.lastSleep?._e;
 
+  // A big button on the home screen is easy to tap by accident, so each tap can be taken back.
   function toggle() {
     const d = new Date();
     if (r) {
-      updateEvent(r.id, { ended_at: (d < r._s ? r._s : d).toISOString() });
-      notify(`${baby!.name} woke up at ${hhmm(d)}`);
+      const running = r;
+      updateEvent(running.id, { ended_at: (d < running._s ? running._s : d).toISOString() });
+      notify(`${baby!.name} woke up at ${hhmm(d)}`, { undo: () => updateEvent(running.id, { ended_at: null }) });
     } else {
-      addEvent({ kind: "sleep", subtype: nightNow(d), started_at: d.toISOString() });
-      notify(`${nightNow(d) === "night" ? "Night sleep" : "Nap"} started at ${hhmm(d)}`);
+      const added = addEvent({ kind: "sleep", subtype: nightNow(d), started_at: d.toISOString() });
+      notify(`${nightNow(d) === "night" ? "Night sleep" : "Nap"} started at ${hhmm(d)}`, { undo: () => deleteEvent(added.id) });
     }
     setNow(d);
   }

@@ -17,7 +17,7 @@ const NOTICES: Record<string, "calConnected" | "calCancelled" | "calError"> = {
 };
 
 export function CalendarSettings() {
-  const { t, userId, member, notify } = useApp();
+  const { t, userId, member, notify, fail } = useApp();
   const today = localISODate();
   const { calendars, accounts, sync, syncing, reload } = useCalendarData(today, today);
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export function CalendarSettings() {
     const p = new URLSearchParams(window.location.search);
     const status = p.get("calendar");
     if (status) {
-      notify(t(NOTICES[status] ?? "calError"), 3500);
+      notify(t(NOTICES[status] ?? "calError"), { ms: 3500, tone: (NOTICES[status] ?? "calError") === "calError" ? "error" : "info" });
       window.history.replaceState(null, "", "/settings#calendars");
       document.getElementById("calendars")?.scrollIntoView({ behavior: "smooth" });
     }
@@ -41,7 +41,7 @@ export function CalendarSettings() {
     const { data, error } = await supabase().functions.invoke("google-calendar/start", { method: "POST" });
     if (error || !data?.url) {
       const status = (error as { context?: Response } | null)?.context?.status;
-      notify(status === 503 ? t("calNotConfigured") : t("calError"), 3500);
+      notify(status === 503 ? t("calNotConfigured") : t("calError"), { tone: "error" });
       setBusy(false);
       return;
     }
@@ -52,7 +52,7 @@ export function CalendarSettings() {
     const next = !(local[c.id] ?? c.visible);
     setLocal((s) => ({ ...s, [c.id]: next }));
     const { error } = await supabase().from("calendars").update({ visible: next }).eq("id", c.id);
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     await sync(true);
     setLocal((s) => {
       const copy = { ...s };
@@ -64,7 +64,7 @@ export function CalendarSettings() {
   async function disconnect(accountId: string, email: string) {
     if (!window.confirm(t("disconnectConfirm", { email }))) return;
     const { error } = await supabase().functions.invoke("google-calendar/disconnect", { body: { account_id: accountId } });
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     reload();
   }
 

@@ -12,6 +12,8 @@ import { BadgePop, Confetti, makeBurst, type BadgeNews, type Burst } from "./Cel
 export type Profile = { id: string; display_name: string; color: string; locale: Locale };
 export type Member = { user_id: string; role: "owner" | "member" | "device"; profile: Profile };
 export type Household = { id: string; name: string };
+export type NotifyOpts = { ms?: number; tone?: "info" | "error"; undo?: () => void };
+type Toast = { id: number; msg: string; tone: "info" | "error"; undo?: () => void };
 
 type Ctx = {
   ready: boolean;
@@ -24,7 +26,10 @@ type Ctx = {
   updateProfile: (patch: Partial<Pick<Profile, "display_name" | "color">>) => Promise<string | null>;
   reload: () => Promise<void>;
   member: (id: string | null | undefined) => Member | undefined;
-  notify: (msg: string, ms?: number) => void;
+  /** A short message at the bottom. Pass `undo` to offer a one-tap way back (the toast then stays a little longer). */
+  notify: (msg: string, opts?: number | NotifyOpts) => void;
+  /** The same toast, styled as a problem: "Something went wrong: …". */
+  fail: (msg: string) => void;
   /** Confetti from an element (or point) plus a short buzz. */
   celebrate: (from?: Element | { x: number; y: number } | null, big?: boolean) => void;
   badgeTick: number;
@@ -45,18 +50,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [household, setHousehold] = useState<Household | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const locale: Locale = "en";
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
   const [badgeTick, setBadgeTick] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [badgeQueue, setBadgeQueue] = useState<BadgeNews[]>([]);
   const burstId = useRef(0);
 
-  const notify = useCallback((msg: string, ms = 2400) => {
-    setToast(msg);
+  const notify = useCallback((msg: string, opts?: number | NotifyOpts) => {
+    const o: NotifyOpts = typeof opts === "number" ? { ms: opts } : (opts ?? {});
+    const tone = o.tone ?? "info";
+    // Problems and undo offers stay up long enough to read and act on.
+    const ms = o.ms ?? (o.undo ? 5000 : tone === "error" ? 4500 : 2400);
+    setToast({ id: Date.now(), msg, tone, undo: o.undo });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), ms);
   }, []);
+  const fail = useCallback(
+    (msg: string) => notify(translate(locale, "somethingWrong", { msg }), { tone: "error" }),
+    [notify],
+  );
+  const undoToast = useCallback(() => {
+    const run = toast?.undo;
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(null);
+    run?.();
+  }, [toast]);
 
   const celebrate = useCallback((from?: Element | { x: number; y: number } | null, big = false) => {
     buzz(big ? [14, 60, 22] : 14);
@@ -308,10 +327,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       reload,
       member: (id) => members.find((m) => m.user_id === id),
       notify,
+      fail,
       celebrate,
       badgeTick,
     }),
-    [ready, userId, profile, household, members, locale, updateProfile, reload, notify, celebrate, badgeTick],
+    [ready, userId, profile, household, members, locale, updateProfile, reload, notify, fail, celebrate, badgeTick],
   );
 
   const dismissBadge = useCallback(() => setBadgeQueue((q) => q.slice(1)), []);
@@ -328,11 +348,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     <AppContext.Provider value={value}>
       {children}
       {toast && (
-        <div className="toast" role="status" key={toast}>
-          <span className="toast-ico">
-            <Icon name="sparkle" size={16} stroke={2} />
+        <div
+          className={`toast${toast.tone === "error" ? " is-error" : ""}${toast.undo ? " has-action" : ""}`}
+          role={toast.tone === "error" ? "alert" : "status"}
+          key={toast.id}
+        >
+          <span className="toast-ico" aria-hidden="true">
+            <Icon name={toast.tone === "error" ? "alert" : "sparkle"} size={16} stroke={2.2} />
           </span>
-          {toast}
+          <span className="toast-msg">{toast.msg}</span>
+          {toast.undo && (
+            <button type="button" className="toast-action" onClick={undoToast}>
+              {translate(locale, "undo")}
+            </button>
+          )}
         </div>
       )}
       <Confetti bursts={bursts} />
