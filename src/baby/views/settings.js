@@ -3,6 +3,7 @@ import { esc, hToHHMM, dayKey, fmtDate } from '../util.js';
 import { state, events, saveBaby, importRows, createBaby } from '../store.js';
 import { model, stats, lastWindow, defaultTargets, targets } from '../analytics.js';
 import { parseCSV, mapMyBaby } from '../importer.js';
+import { MEAL_GROUPS, foodKey, foodMeals, withFoodMeals } from '../foods.js';
 import { toast } from '../ui.js';
 
 const hm = h => hToHHMM(h);
@@ -16,6 +17,13 @@ export function render(root) {
   const custom = !!b.settings?.targets;
   const firstApp = ev.find(e => e.source === 'app');
   const imported = ev.filter(e => e.source === 'mybaby').length;
+  // Foods to tag: every food with a meal already, plus what was eaten in the last 90 days.
+  const fm = foodMeals(b);
+  const recent = new Map();
+  for (const e of ev) if (e.kind === 'solids' && Date.now() - e._s < 90 * 864e5) for (const f of e.foods) recent.set(foodKey(f), f);
+  const foodRows = [...new Set([...fm.keys(), ...recent.keys()])]
+    .map(k => ({ name: recent.get(k) || fm.get(k).name, groups: fm.get(k)?.groups || [] }))
+    .sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }));
   root.innerHTML = `<div class="embedded">
     <div class="block">
       <div class="grid2" style="gap:0 12px">
@@ -34,6 +42,10 @@ export function render(root) {
         <div class="field"><label for="s-g1">Awake before bed (hours)</label><div class="row"><input type="number" step="0.25" min="1" max="8" id="s-g1" value="${t.gapMin}" style="flex:1"><span>to</span><input type="number" step="0.25" min="1" max="8" id="s-g2" value="${t.gapMax}" style="flex:1"></div></div>
       </div>
       <div class="row"><button class="btn" id="s-save-t">Save targets</button>${custom ? `<button class="btn ghost" id="s-reset-t">Use defaults (${hm(def.bedFrom)}–${hm(def.bedTo)})</button>` : ''}</div>
+    </div>
+
+    <div class="block"><h3>Foods and meals</h3><p class="note" style="margin:2px 0 12px">When logging a meal, only that meal’s foods are shown first. A food can belong to several meals; foods with none appear under “more”.</p>
+      <div class="food-meals" id="s-foods">${foodRows.map(r => `<div class="food-meal" data-food="${esc(r.name)}"><b>${esc(r.name)}</b><div class="chips">${MEAL_GROUPS.map(([k, l]) => `<button type="button" class="chip-btn sm" data-g="${k}" aria-pressed="${r.groups.includes(k)}">${esc(l)}</button>`).join('')}</div></div>`).join('') || '<p class="note">No foods yet. They appear here once a meal is logged.</p>'}</div>
     </div>
 
     <div class="block"><h3>Import from MyBaby</h3>
@@ -57,6 +69,18 @@ export function render(root) {
     try { await saveBaby({ settings: { ...(b.settings || {}), targets: nt } }); toast('Targets saved'); render(root); } catch (e) { toast('Could not save: ' + e.message); }
   });
   root.querySelector('#s-reset-t')?.addEventListener('click', async () => { const s = { ...(b.settings || {}) }; delete s.targets; try { await saveBaby({ settings: s }); toast('Using default targets'); render(root); } catch (e) { toast('Could not save: ' + e.message); } });
+  // Each tap saves at once, one save after another so quick taps build on each other; on failure the chip flips back.
+  let saving = Promise.resolve();
+  root.querySelector('#s-foods').addEventListener('click', e => {
+    const bt = e.target.closest('[data-g]'); if (!bt) return;
+    const row = bt.closest('[data-food]');
+    bt.setAttribute('aria-pressed', String(bt.getAttribute('aria-pressed') !== 'true'));
+    saving = saving.then(async () => {
+      const groups = [...row.querySelectorAll('[data-g][aria-pressed="true"]')].map(x => x.dataset.g);
+      try { await saveBaby({ settings: withFoodMeals(state.baby, row.dataset.food, groups) }); }
+      catch (err) { bt.setAttribute('aria-pressed', String(bt.getAttribute('aria-pressed') !== 'true')); toast('Could not save: ' + err.message); }
+    });
+  });
   root.querySelector('#s-export').addEventListener('click', () => exportCSV(ev));
   root.querySelector('#s-file').addEventListener('change', e => previewImport(root, e.target.files?.[0], firstApp));
 }

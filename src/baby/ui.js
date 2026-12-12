@@ -2,6 +2,7 @@
 import { esc, hhmm, dur, fmtDateDow, dayKey, addDays, hToHHMM } from './util.js';
 import { ICON, KCOLOR } from './icons.js';
 import { state } from './store.js';
+import { fmtAmount } from './foods.js';
 
 // Overlays (sheets, toasts, tooltips) go into the mounted view's shadow root so its styles apply.
 let layerEl = null;
@@ -64,7 +65,9 @@ export function describe(e) {
   if (t === 'pump') return { kind: 'pump', title: `Pumping${e.amount != null ? ` ${e.amount} ml` : ''}`, sub: [SUB[e.subtype] || e.subtype, e.note].filter(Boolean).join(' · ') };
   if (t === 'solids') {
     const d = e.detail || {}; const bits = [d.meal && cap(d.meal), d.texture && ({ puree: 'smooth', mashed: 'mashed', lumpy: 'lumpy', finger: 'finger food' })[d.texture], d.portion && ({ taste: 'a taste', some: 'some', most: 'most', all: 'all of it' })[d.portion], d.reaction && d.reaction !== 'none' && `reaction: ${d.reaction}`, e.note].filter(Boolean);
-    return { kind: 'solids', title: e.foods.length ? e.foods.join(', ') : (d.text || 'Meal'), sub: bits.join(' · ') };
+    // Each food with its amount when one was noted: "Chicken 200 g, Banana 1 pc".
+    const foods = e.foods.map(f => [f, fmtAmount(d.amounts?.[f])].filter(Boolean).join(' '));
+    return { kind: 'solids', title: foods.length ? foods.join(', ') : (d.text || 'Meal'), sub: bits.join(' · ') };
   }
   if (t === 'nappy') return { kind: 'nappy', title: `Nappy · ${SUB[e.subtype] || 'Wet'}`, sub: e.note || '' };
   if (t === 'med') return e.subtype === 'vitamin_d' ? { kind: 'vitd', title: 'Vitamin D', sub: [e.amount != null ? `${e.amount} ${e.unit || 'µg'}` : '', e.note].filter(Boolean).join(' · ') } : { kind: 'med', title: cap(e.detail?.name || e.subtype || 'Medicine'), sub: [e.amount != null ? `${e.amount} ${e.unit || ''}` : '', e.note].filter(Boolean).join(' · ') };

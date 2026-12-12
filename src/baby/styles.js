@@ -104,6 +104,20 @@ section{display:grid;gap:12px;margin-top:22px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip-btn{border:1.5px solid var(--line2);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:500;min-height:38px;display:inline-flex;align-items:center;gap:6px}
 .chip-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip-btn.sm{min-height:34px;padding:4px 10px;font-size:13px}
+.chip-btn.more{border-style:dashed;color:var(--accent);font-weight:600}
+.tag-row{gap:6px 10px}
+/* meal amounts: one row per picked food */
+.amts{display:grid;gap:8px}
+.amt{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:8px;align-items:center}
+.amt-name{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.amt input[type=text]{min-height:44px;padding:8px 12px;text-align:right;font-variant-numeric:tabular-nums}
+.amt .seg button{min-height:34px;padding:0 10px}
+/* food meals in settings */
+.food-meals{display:grid;gap:2px}
+.food-meal{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.food-meal:last-child{border-bottom:0}
+.food-meal b{flex:1;min-width:110px;font-weight:600}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap;line-height:1.6}
 .chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .chip.good{color:var(--good);background:var(--good-bg)} .chip.warn{color:var(--warn);background:var(--warn-bg)}
