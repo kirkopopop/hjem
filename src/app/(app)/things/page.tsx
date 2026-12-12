@@ -10,6 +10,7 @@ import { PurchaseSheet } from "@/components/PurchaseSheet";
 import type { WishItem } from "@/lib/types";
 import { compareWishes, formatMoney, hostOf } from "@/lib/things";
 import { formatDayMonth } from "@/lib/dates";
+import { useLiveSync } from "@/lib/useLiveSync";
 
 const BOUGHT_PREVIEW = 5;
 const ALL = "all";
@@ -41,7 +42,7 @@ function BoughtPrompt({ item, onTrack, onClose }: { item: WishItem; onTrack: () 
 }
 
 export default function WishlistPage() {
-  const { t, locale, userId, household, members, member, notify, celebrate } = useApp();
+  const { t, locale, userId, household, members, member, notify, fail, celebrate } = useApp();
   const [items, setItems] = useState<WishItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState<string>(ALL);
@@ -72,10 +73,10 @@ export default function WishlistPage() {
         .order("bought_at", { ascending: false })
         .limit(50),
     ]);
-    if (wanted.error) notify(t("somethingWrong", { msg: wanted.error.message }));
+    if (wanted.error) fail(wanted.error.message);
     setItems([...((wanted.data ?? []) as WishItem[]), ...((bought.data ?? []) as WishItem[])]);
     setLoaded(true);
-  }, [hid, notify, t]);
+  }, [hid, fail]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
@@ -83,26 +84,7 @@ export default function WishlistPage() {
   }, [load]);
 
   // Live sync with the other phone and the wall tablet.
-  useEffect(() => {
-    if (!hid) return;
-    const sb = supabase();
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => {
-      if (pending) clearTimeout(pending);
-      pending = setTimeout(load, 150);
-    };
-    const ch = sb
-      .channel(`wishlist-${hid}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "wishlist_items", filter: `household_id=eq.${hid}` }, refresh)
-      .subscribe();
-    const onFocus = () => document.visibilityState === "visible" && refresh();
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      if (pending) clearTimeout(pending);
-      document.removeEventListener("visibilitychange", onFocus);
-      sb.removeChannel(ch);
-    };
-  }, [hid, load]);
+  useLiveSync(hid, "wishlist", { wishlist_items: load });
 
   async function setStatus(item: WishItem, status: WishItem["status"], from?: Element | null) {
     const patch = status === "bought" ? { status, bought_at: new Date().toISOString(), bought_by: userId } : { status, bought_at: null, bought_by: null };
@@ -110,11 +92,15 @@ export default function WishlistPage() {
     if (status === "bought") celebrate(from ?? null);
     const { error } = await supabase().from("wishlist_items").update({ status }).eq("id", item.id);
     if (error) {
-      notify(t("somethingWrong", { msg: error.message }));
+      fail(error.message);
       load();
       return;
     }
     if (status === "bought" && !item.purchase_id) setPrompt({ ...item, ...patch });
+    // Un-buying a tracked item keeps its purchase record (receipt, warranty, files): say so, and offer the way back.
+    if (status === "wanted" && item.purchase_id) {
+      notify(t("backOnWishlist", { title: item.title }), { undo: () => setStatus({ ...item, ...patch }, "bought") });
+    }
   }
 
   const matches = (x: WishItem) => filter === ALL || (filter === "" ? x.for_user_id === null : x.for_user_id === filter);

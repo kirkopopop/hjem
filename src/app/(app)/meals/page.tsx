@@ -10,11 +10,12 @@ import { RecipeView } from "@/components/RecipeView";
 import { RecipeArt, RecipeMeta } from "@/components/RecipeBits";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { buzz } from "@/lib/prefs";
-import { seedPlatesOnce, seedPlatesRecipes } from "@/lib/recipeSeed";
-import { daysFromToday, formatDayMonth, formatWeekday, isoWeekNumber, localISODate, weekDates } from "@/lib/dates";
+import { PLATE_KEYS, seedPlatesOnce, seedPlatesRecipes } from "@/lib/recipeSeed";
+import { daysFromToday, formatDayMonth, formatWeekday, intlLocale, isoWeekNumber, localISODate, weekDates } from "@/lib/dates";
 import { CATEGORY_ORDER, guessCategory } from "@/lib/grocery";
 import { aggregateIngredients, fmtQty, groceryKey, parseIngredient } from "@/lib/ingredients";
 import type { Key } from "@/lib/i18n";
+import { useLiveSync } from "@/lib/useLiveSync";
 import type { GroceryCategory, GroceryItem, Meal, MealSlot, Recipe } from "@/lib/types";
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
@@ -22,7 +23,7 @@ type View = "plan" | "groceries" | "recipes";
 type Editing = { meal: Meal | null; date: string; slot: MealSlot; recipe?: Recipe | null };
 
 export default function MealsPage() {
-  const { t, locale, userId, household, member, notify, celebrate } = useApp();
+  const { t, locale, userId, household, member, notify, fail, celebrate } = useApp();
   const [view, setView] = useState<View>("plan");
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [itemsLoaded, setItemsLoaded] = useState(false);
@@ -78,7 +79,7 @@ export default function MealsPage() {
   useEffect(() => {
     if (!hid || !userId) return;
     seedPlatesOnce(hid, userId).then((res) => {
-      if (res?.ok) {
+      if (res?.ok && res.count > 0) {
         notify(t("addedRecipes", { n: res.count }));
         loadRecipes();
       }
@@ -86,28 +87,7 @@ export default function MealsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hid, userId]);
 
-  useEffect(() => {
-    if (!hid) return;
-    const sb = supabase();
-    const filter = `household_id=eq.${hid}`;
-    const ch = sb
-      .channel(`meals-${hid}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "meals", filter }, () => loadMeals())
-      .on("postgres_changes", { event: "*", schema: "public", table: "grocery_items", filter }, () => loadItems())
-      .on("postgres_changes", { event: "*", schema: "public", table: "recipes", filter }, () => loadRecipes())
-      .subscribe();
-    const onFocus = () => {
-      if (document.visibilityState === "visible") {
-        loadMeals();
-        loadItems();
-      }
-    };
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      document.removeEventListener("visibilitychange", onFocus);
-      sb.removeChannel(ch);
-    };
-  }, [hid, loadMeals, loadItems, loadRecipes]);
+  useLiveSync(hid, "meals", { meals: loadMeals, grocery_items: loadItems, recipes: loadRecipes });
 
   const mealAt = (date: string, slot: MealSlot) => meals.find((m) => m.date === date && m.slot === slot);
   // A slot can hold several meals (e.g. porridge and a smoothie for breakfast); oldest first.
@@ -123,7 +103,7 @@ export default function MealsPage() {
   };
   const weekKcals = days.map(dayKcal).filter((k): k is number => k != null);
   const weekAvg = weekKcals.length ? Math.round(weekKcals.reduce((a, b) => a + b, 0) / weekKcals.length) : null;
-  const fmtN = (n: number) => new Intl.NumberFormat("en-GB").format(n);
+  const fmtN = (n: number) => new Intl.NumberFormat(intlLocale(locale)).format(n);
   const openCount = items.filter((i) => !i.checked).length;
   const dinnerDays = new Set(meals.filter((m) => m.slot === "dinner" && days.includes(m.date)).map((m) => m.date)).size;
 
@@ -132,7 +112,7 @@ export default function MealsPage() {
     setMeals((prev) => prev.map((m) => (m.id === meal.id ? { ...m, cooked: !m.cooked } : m)));
     const { error } = await supabase().from("meals").update({ cooked: !meal.cooked }).eq("id", meal.id);
     if (error) {
-      notify(t("somethingWrong", { msg: error.message }));
+      fail(error.message);
       loadMeals();
     }
   }
@@ -152,19 +132,14 @@ export default function MealsPage() {
       items.filter((i) => i.from_plan && i.plan_week === week).map((i) => [groceryKey(i.name, i.qty, i.unit), i] as const),
     );
     const sb = supabase();
-    let added = 0;
-    let changed = 0;
-    let removed = 0;
     const inserts: Partial<GroceryItem>[] = [];
+    const updates: { id: string; qty: number | null; unit: string; note: string }[] = [];
     for (const n of needs) {
       const note = n.meals.join(", ").slice(0, 300);
       const ex = existing.get(n.key);
       if (ex) {
         existing.delete(n.key);
-        if (ex.qty !== n.qty || ex.unit !== n.unit || ex.note !== note) {
-          await sb.from("grocery_items").update({ qty: n.qty, unit: n.unit, note }).eq("id", ex.id);
-          changed++;
-        }
+        if (ex.qty !== n.qty || ex.unit !== n.unit || ex.note !== note) updates.push({ id: ex.id, qty: n.qty, unit: n.unit, note });
       } else {
         inserts.push({
           household_id: hid,
@@ -179,19 +154,21 @@ export default function MealsPage() {
         });
       }
     }
-    if (inserts.length) {
-      const { error } = await sb.from("grocery_items").insert(inserts);
-      if (error) notify(t("somethingWrong", { msg: error.message }));
-      else added = inserts.length;
-    }
     const stale = [...existing.values()].filter((i) => !i.checked).map((i) => i.id);
-    if (stale.length) {
-      await sb.from("grocery_items").delete().in("id", stale);
-      removed = stale.length;
-    }
+    // All writes at once; each part only counts if it actually went through.
+    const [insertRes, updateRes, deleteRes] = await Promise.all([
+      inserts.length ? sb.from("grocery_items").insert(inserts) : null,
+      Promise.all(updates.map(({ id, ...patch }) => sb.from("grocery_items").update(patch).eq("id", id))),
+      stale.length ? sb.from("grocery_items").delete().in("id", stale) : null,
+    ]);
+    const added = insertRes && !insertRes.error ? inserts.length : 0;
+    const changed = updateRes.filter((r) => !r.error).length;
+    const removed = deleteRes && !deleteRes.error ? stale.length : 0;
+    const firstError = insertRes?.error ?? updateRes.find((r) => r.error)?.error ?? deleteRes?.error;
     await loadItems();
     setSyncing(false);
-    notify(added || changed || removed ? t("groceriesUpdated", { added, changed, removed }) : t("groceriesUpToDate"), 3200);
+    if (firstError) fail(firstError.message);
+    else notify(added || changed || removed ? t("groceriesUpdated", { added, changed, removed }) : t("groceriesUpToDate"), 3200);
   }
 
   function freeSlot(date: string): MealSlot {
@@ -234,15 +211,23 @@ export default function MealsPage() {
     <div className="meals-page">
       <div className="page-head">
         <div>
-          <span className="eyebrow">
-            {view === "recipes"
-              ? `${t("recipes")} · ${recipes.length}`
-              : `${offset === 0 ? t("thisWeek") : t("weekLabel", { n: isoWeekNumber(days[0]) })} · ${formatDayMonth(days[0], locale)} – ${formatDayMonth(days[6], locale)}`}
-          </span>
+          {/* The week only matters to the plan; the grocery list and recipes aren't tied to one. */}
+          {view !== "groceries" && (
+            <span className="eyebrow" aria-live="polite">
+              {view === "recipes"
+                ? `${t("recipes")} · ${recipes.length}`
+                : `${offset === 0 ? t("thisWeek") : t("weekLabel", { n: isoWeekNumber(days[0]) })} · ${formatDayMonth(days[0], locale)} – ${formatDayMonth(days[6], locale)}`}
+            </span>
+          )}
           <h1 className="page-title">{t("meals")}</h1>
         </div>
-        {view !== "recipes" && (
+        {view === "plan" && (
           <div className="row" style={{ gap: 6 }}>
+            {offset !== 0 && (
+              <button type="button" className="btn small secondary" onClick={() => setOffset(0)}>
+                {t("thisWeek")}
+              </button>
+            )}
             <button type="button" className="icon-btn round" aria-label={t("prevWeek")} onClick={() => setOffset((o) => o - 1)}>
               <Icon name="chevronLeft" size={18} stroke={2.2} />
             </button>
@@ -275,6 +260,7 @@ export default function MealsPage() {
               // Days gone by with nothing on them shrink to one line, so today is near the top.
               const past = daysFromToday(date) < 0;
               const empty = groups.every((g) => g.length === 0);
+              const open = SLOTS.filter((_, i) => groups[i].length === 0);
               return (
                 <li key={date} className={`day-card${today ? " is-today" : ""}${past ? " is-past" : ""}${past && empty ? " is-empty" : ""}`}>
                   <div className="day-head">
@@ -282,32 +268,34 @@ export default function MealsPage() {
                     <span className="day-date">{today ? t("today") : formatDayMonth(date, locale)}</span>
                     <span className="grow" />
                     {dayKcal(date) != null && <span className="day-kcal">{t("dayKcal", { n: fmtN(dayKcal(date)!) })}</span>}
-                    {past && empty && (
-                      <button
-                        type="button"
-                        className="icon-btn small day-add"
-                        aria-label={t("addSlotOn", { slot: t("dinner"), day: formatWeekday(date, locale) })}
-                        onClick={() => setEditing({ meal: null, date, slot: "dinner" })}
-                      >
-                        <Icon name="plus" size={16} stroke={2.2} />
-                      </button>
-                    )}
+                    {/* Always one quiet way to add another meal (a second breakfast, a past day); the sheet picks the slot. */}
+                    <button
+                      type="button"
+                      className="icon-btn small day-add"
+                      aria-label={t("addMealOn", { day: formatWeekday(date, locale) })}
+                      onClick={() => setEditing({ meal: null, date, slot: freeSlot(date) })}
+                    >
+                      <Icon name="plus" size={16} stroke={2.2} />
+                    </button>
                   </div>
                   {groups.map((list) => list.map((m, i) => renderMeal(m, i === 0)))}
-                  <div className="plan-add" role="group" aria-label={t("planMeals")}>
-                    {SLOTS.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className="plan-empty"
-                        aria-label={t("addSlotOn", { slot: t(s), day: formatWeekday(date, locale) })}
-                        onClick={() => setEditing({ meal: null, date, slot: s })}
-                      >
-                        <Icon name="plus" size={14} stroke={2.4} />
-                        {t(s)}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Today and ahead: a labelled button only for the meals still to plan. */}
+                  {!past && open.length > 0 && (
+                    <div className="plan-add" role="group" aria-label={t("planMeals")}>
+                      {open.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className="plan-empty"
+                          aria-label={t("addSlotOn", { slot: t(s), day: formatWeekday(date, locale) })}
+                          onClick={() => setEditing({ meal: null, date, slot: s })}
+                        >
+                          <Icon name="plus" size={14} stroke={2.4} />
+                          {t(s)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -356,7 +344,7 @@ export default function MealsPage() {
             notify(t("addingRecipes"));
             const res = await seedPlatesRecipes(hid, userId);
             if (res.ok) notify(t("addedRecipes", { n: res.count }));
-            else notify(t("somethingWrong", { msg: res.error }));
+            else fail(res.error);
             loadRecipes();
           }}
         />
@@ -510,10 +498,13 @@ function Recipes({
           </li>
         ))}
       </ul>
-      <button type="button" className="btn secondary small" style={{ marginTop: 16 }} onClick={onRestore}>
-        <Icon name="repeat" size={16} />
-        {t("addPlatesRecipes")}
-      </button>
+      {/* Only while some library recipes are missing (deleted, or never added). */}
+      {loaded && PLATE_KEYS.some((k) => !recipes.some((r) => r.source_key === k)) && (
+        <button type="button" className="btn secondary small" style={{ marginTop: 16 }} onClick={onRestore}>
+          <Icon name="repeat" size={16} />
+          {t("addPlatesRecipes")}
+        </button>
+      )}
     </>
   );
 }
@@ -531,7 +522,7 @@ function Groceries({
   label: (c: GroceryCategory) => string;
   unitLabel: (u: string) => string;
 }) {
-  const { t, locale, userId, household, notify } = useApp();
+  const { t, locale, userId, household, notify, fail } = useApp();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<GroceryCategory | null>(null);
   const [local, setLocal] = useState<Record<string, boolean>>({});
@@ -547,7 +538,7 @@ function Groceries({
     const { error } = await supabase()
       .from("grocery_items")
       .insert({ household_id: household.id, name: parsed.name || name.trim(), qty: parsed.qty, unit: parsed.qty == null ? "" : parsed.unit, category, created_by: userId });
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     setName("");
     setPicked(null);
     reload();
@@ -558,7 +549,7 @@ function Groceries({
     if (next) buzz(10);
     setLocal((s) => ({ ...s, [i.id]: next }));
     const { error } = await supabase().from("grocery_items").update({ checked: next }).eq("id", i.id);
-    if (error) notify(t("somethingWrong", { msg: error.message }));
+    if (error) fail(error.message);
     await reload();
     setLocal((s) => {
       const copy = { ...s };
@@ -567,16 +558,52 @@ function Groceries({
     });
   }
 
+  // One tap removes; the toast offers to put it back exactly as it was.
   async function removeItem(i: GroceryItem) {
-    await supabase().from("grocery_items").delete().eq("id", i.id);
+    const { error } = await supabase().from("grocery_items").delete().eq("id", i.id);
+    if (error) {
+      fail(error.message);
+      return;
+    }
     reload();
+    notify(t("itemRemoved", { name: i.name }), {
+      undo: async () => {
+        let { error: undoError } = await supabase().from("grocery_items").insert(i);
+        // The meal it came from was deleted meanwhile: put the item back on its own.
+        if (undoError?.code === "23503" && i.meal_id) {
+          ({ error: undoError } = await supabase().from("grocery_items").insert({ ...i, meal_id: null }));
+        }
+        if (undoError) fail(undoError.message);
+        reload();
+      },
+    });
   }
 
+  // Archives (not deletes) everything ticked off, so Undo just brings those rows back.
   async function clearChecked() {
     if (!household) return;
-    await supabase().from("grocery_items").update({ archived: true }).eq("household_id", household.id).eq("checked", true).eq("archived", false);
+    const { data, error } = await supabase()
+      .from("grocery_items")
+      .update({ archived: true })
+      .eq("household_id", household.id)
+      .eq("checked", true)
+      .eq("archived", false)
+      .select("id");
     setLocal({});
     reload();
+    if (error) {
+      fail(error.message);
+      return;
+    }
+    const ids = (data ?? []).map((r: { id: string }) => r.id);
+    if (!ids.length) return;
+    notify(t("clearedItems", { n: ids.length }), {
+      undo: async () => {
+        const { error: undoError } = await supabase().from("grocery_items").update({ archived: false }).in("id", ids);
+        if (undoError) fail(undoError.message);
+        reload();
+      },
+    });
   }
 
   const groups = CATEGORY_ORDER.map((c) => ({

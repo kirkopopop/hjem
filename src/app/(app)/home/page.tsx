@@ -12,11 +12,10 @@ import { TaskSheet } from "@/components/TaskSheet";
 import { WhoPicker } from "@/components/WhoPicker";
 import { RecipeArt } from "@/components/RecipeBits";
 import { EmptyState, SkeletonRows } from "@/components/ui";
-import { useBaby } from "@/baby/useBaby";
-import { events as babyEvents } from "@/baby/store";
 import { eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
-import { addDays, daysFromToday, formatDayMonth, formatWeekday, localISODate } from "@/lib/dates";
+import { addDays, daysFromToday, formatDayMonth, formatWeekday, intlLocale, localISODate } from "@/lib/dates";
 import { compareTasks } from "@/lib/tasks";
+import { useLiveSync } from "@/lib/useLiveSync";
 import { MealSheet } from "@/components/MealSheet";
 import type { Meal, MealSlot, Recipe, Task } from "@/lib/types";
 
@@ -24,6 +23,7 @@ const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
 
 const AGENDA_DAYS = 4;
 const MAX_EVENTS = 9;
+const UNDATED_SHOWN = 8;
 
 function greetingKey(h: number) {
   if (h >= 5 && h < 12) return "greetMorning" as const;
@@ -33,7 +33,7 @@ function greetingKey(h: number) {
 }
 
 export default function HomePage() {
-  const { t, locale, userId, profile, household, members, member, notify, celebrate } = useApp();
+  const { t, locale, userId, profile, household, members, member, notify, fail, celebrate } = useApp();
   const hid = household?.id;
   const [now, setNow] = useState(() => new Date());
   const today = localISODate(now);
@@ -50,7 +50,6 @@ export default function HomePage() {
   const [picking, setPicking] = useState<{ task: Task; el: Element | null } | null>(null);
   const [sheet, setSheet] = useState<"task" | "event" | null>(null);
   const isDevice = member(userId)?.role === "device";
-  const baby = useBaby();
 
   // Clock: refresh every 20 seconds.
   useEffect(() => {
@@ -90,25 +89,7 @@ export default function HomePage() {
     load();
   }, [load]);
 
-  useEffect(() => {
-    if (!hid) return;
-    const sb = supabase();
-    let tm: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => {
-      if (tm) clearTimeout(tm);
-      tm = setTimeout(load, 200);
-    };
-    const filter = `household_id=eq.${hid}`;
-    const ch = sb
-      .channel(`home-${hid}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "meals", filter }, refresh)
-      .subscribe();
-    return () => {
-      if (tm) clearTimeout(tm);
-      sb.removeChannel(ch);
-    };
-  }, [hid, load]);
+  useLiveSync(hid, "home", { tasks: load, meals: load }, { delay: 200 });
 
   async function complete(task: Task, by: string | null, el: Element | null) {
     celebrate(el);
@@ -123,9 +104,24 @@ export default function HomePage() {
       .update({ status: "done", completed_by: by ?? userId })
       .eq("id", task.id);
     if (error) {
-      notify(t("somethingWrong", { msg: error.message }));
+      fail(error.message);
       load();
-    } else notify(t("niceDone"));
+      return;
+    }
+    // The row leaves the list, so offer a way back. For a repeating task, reopening it also
+    // removes the next copy that finishing created (tasks_after_reopen in the database).
+    notify(t("niceDone"), {
+      undo: async () => {
+        setTasks((prev) => (prev.some((x) => x.id === task.id) ? prev : [...prev, task]));
+        setDoneToday((n) => Math.max(0, n - 1));
+        const { error: undoError } = await supabase()
+          .from("tasks")
+          .update({ status: task.status, completed_at: null, completed_by: null })
+          .eq("id", task.id);
+        if (undoError) fail(undoError.message);
+        load();
+      },
+    });
   }
 
   // ----- Derived views -----
@@ -137,7 +133,7 @@ export default function HomePage() {
   const ongoingIds = new Set(ongoing.map((e) => e.id));
   const todayTimed = eventsOnDay(shownEvents, today).filter((e) => !e.all_day);
   // What is on now or next today, and how Oscar is doing, said in words.
-  const hm = (d: Date | string) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
+  const hm = (d: Date | string) => new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
   const nowEvent = todayTimed.find((e) => new Date(e.starts_at) <= now && new Date(e.ends_at) > now);
   const nextEvent = todayTimed.filter((e) => new Date(e.starts_at) > now).sort((x, y) => +new Date(x.starts_at) - +new Date(y.starts_at))[0];
   const eventLine = nowEvent
@@ -145,18 +141,6 @@ export default function HomePage() {
     : nextEvent
       ? t("heroNext", { title: nextEvent.title, time: hm(nextEvent.starts_at) })
       : t("heroNoEvents");
-  const sleepLog = baby.baby
-    ? (babyEvents() as { kind: string; _s: Date; _e: Date | null }[]).filter((e) => e.kind === "sleep" && e._s <= now).sort((x, y) => +y._s - +x._s)
-    : [];
-  const lastSleep = sleepLog[0];
-  const babyName = baby.baby?.name ?? "";
-  const babyLine = !lastSleep
-    ? null
-    : !lastSleep._e || lastSleep._e > now
-      ? t("heroAsleep", { name: babyName, time: hm(lastSleep._s) })
-      : now.getTime() - lastSleep._e.getTime() < 20 * 3_600_000
-        ? t("heroAwake", { name: babyName, time: hm(lastSleep._e) })
-        : null;
   let budget = MAX_EVENTS;
   const agenda = agendaDays
     .map((d) => {
@@ -172,10 +156,9 @@ export default function HomePage() {
   const todayTasks = tasks
     .filter((x) => x.due_date && daysFromToday(x.due_date) <= 0)
     .sort(compareTasks);
-  const undatedTasks = tasks
-    .filter((x) => !x.due_date)
-    .sort(compareTasks)
-    .slice(0, 8);
+  const undatedAll = tasks.filter((x) => !x.due_date).sort(compareTasks);
+  const undatedTasks = undatedAll.slice(0, UNDATED_SHOWN);
+  const undatedHidden = undatedAll.length - undatedTasks.length;
   const openToday = todayTasks.filter((x) => !leaving.includes(x.id)).length;
   const totalToday = openToday + doneToday;
 
@@ -222,9 +205,6 @@ export default function HomePage() {
   }
 
   const mealsIn = (slot: MealSlot) => meals.filter((m) => m.date === today && m.slot === slot);
-  const titles = (list: Meal[]) => list.map((m) => m.title).join(" + ");
-  const tonightAll = mealsIn("dinner");
-  const tonight = tonightAll[0];
 
   const dayLabel = (iso: string) => {
     const n = daysFromToday(iso);
@@ -232,8 +212,8 @@ export default function HomePage() {
     if (n === 1) return t("tomorrow");
     return `${formatWeekday(iso, locale)} · ${formatDayMonth(iso, locale)}`;
   };
-  const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(now);
-  const dateLong = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(now);
+  const clock = new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }).format(now);
+  const dateLong = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", day: "numeric", month: "long" }).format(now);
   const people = members.filter((m) => m.role !== "device");
   const greeting = t(greetingKey(now.getHours()));
   const title = !isDevice && profile?.display_name ? t("greetName", { greeting, name: profile.display_name }) : greeting;
@@ -255,10 +235,6 @@ export default function HomePage() {
               <Icon name="check" size={15} stroke={2.4} />
               {loaded ? leftLine : t("loading")}
             </span>
-            <span>
-              <Icon name="meals" size={15} stroke={2} />
-              {tonight ? t("heroDinner", { meal: titles(tonightAll) }) : t("heroNoDinner")}
-            </span>
           </p>
         </div>
         <div className="hero-people" aria-hidden="true">
@@ -266,24 +242,19 @@ export default function HomePage() {
             <Avatar key={m.user_id} name={m.profile.display_name} color={m.profile.color} size={34} />
           ))}
         </div>
+        {/* What's on now or next; the baby's state lives in its own card below, with the button that changes it. */}
         <div className="hero-next">
           <Link href="/calendar">
             <Icon name="calendar" size={16} stroke={2} />
-            <span>{loaded ? eventLine : t("loading")}</span>
+            <span>{calLoaded ? eventLine : t("loading")}</span>
           </Link>
-          {babyLine && (
-            <Link href="/baby">
-              <Icon name={lastSleep && (!lastSleep._e || lastSleep._e > now) ? "moon" : "sun"} size={16} stroke={2} />
-              <span>{babyLine}</span>
-            </Link>
-          )}
         </div>
         <div className="quick" role="group" aria-label={t("quickActions")}>
           <button type="button" className="quick-btn primary" onClick={() => setSheet("task")}>
             <Icon name="plus" size={18} stroke={2.3} />
             {t("newTask")}
           </button>
-          {calendars.some((c) => c.can_write) && (
+          {calendars.some((c) => c.visible && c.can_write) && (
             <button type="button" className="quick-btn" onClick={() => setSheet("event")}>
               <Icon name="calendar" size={18} />
               {t("addEvent")}
@@ -362,6 +333,12 @@ export default function HomePage() {
               <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 8 }}>
                 {undatedTasks.map(renderTask)}
               </ul>
+              {/* Say what didn't fit, and where it is. */}
+              {undatedHidden > 0 && (
+                <Link href="/tasks" className="small home-more">
+                  {t("moreOnTasks", { n: undatedHidden })}
+                </Link>
+              )}
             </>
           )}
         </section>
@@ -413,10 +390,6 @@ export default function HomePage() {
               })}
             </ul>
           )}
-          <Link href="/meals?view=groceries" className="btn small soft" style={{ alignSelf: "flex-start" }}>
-            <Icon name="cart" size={16} />
-            {t("groceries")}
-          </Link>
         </section>
         </div>
       </div>

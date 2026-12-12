@@ -12,6 +12,10 @@ import { BadgePop, Confetti, makeBurst, type BadgeNews, type Burst } from "./Cel
 export type Profile = { id: string; display_name: string; color: string; locale: Locale };
 export type Member = { user_id: string; role: "owner" | "member" | "device"; profile: Profile };
 export type Household = { id: string; name: string };
+export type NotifyOpts = { ms?: number; tone?: "info" | "error"; undo?: () => void };
+type Toast = { id: number; msg: string; tone: "info" | "error"; undo?: () => void };
+/** `action` labels the yes button ("Delete", "Disconnect"); it is styled as destructive. */
+export type ConfirmAsk = { title: string; body?: string; action: string };
 
 type Ctx = {
   ready: boolean;
@@ -24,7 +28,12 @@ type Ctx = {
   updateProfile: (patch: Partial<Pick<Profile, "display_name" | "color">>) => Promise<string | null>;
   reload: () => Promise<void>;
   member: (id: string | null | undefined) => Member | undefined;
-  notify: (msg: string, ms?: number) => void;
+  /** A short message at the bottom. Pass `undo` to offer a one-tap way back (the toast then stays a little longer). */
+  notify: (msg: string, opts?: number | NotifyOpts) => void;
+  /** The same toast, styled as a problem: "Something went wrong: …". */
+  fail: (msg: string) => void;
+  /** Asks before something that can't be taken back, in the app's own sheet. Resolves true on yes. */
+  confirm: (ask: ConfirmAsk) => Promise<boolean>;
   /** Confetti from an element (or point) plus a short buzz. */
   celebrate: (from?: Element | { x: number; y: number } | null, big?: boolean) => void;
   badgeTick: number;
@@ -45,18 +54,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [household, setHousehold] = useState<Household | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const locale: Locale = "en";
-  const [toast, setToast] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [badgeTick, setBadgeTick] = useState(0);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastId = useRef(0);
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [badgeQueue, setBadgeQueue] = useState<BadgeNews[]>([]);
   const burstId = useRef(0);
 
-  const notify = useCallback((msg: string, ms = 2400) => {
-    setToast(msg);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), ms);
-  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((list) => list.filter((x) => x.id !== id)), []);
+  /**
+   * Toasts stack (newest at the bottom, at most three). A new message replaces older plain
+   * ones, but never an Undo offer or a problem that is still showing: finishing two tasks
+   * in a row keeps both Undo buttons.
+   */
+  const notify = useCallback(
+    (msg: string, opts?: number | NotifyOpts) => {
+      const o: NotifyOpts = typeof opts === "number" ? { ms: opts } : (opts ?? {});
+      const tone = o.tone ?? "info";
+      // Problems and undo offers stay up long enough to read and act on.
+      const ms = o.ms ?? (o.undo ? 5000 : tone === "error" ? 4500 : 2400);
+      const id = ++toastId.current;
+      setToasts((list) => [...list.filter((x) => x.undo || x.tone === "error"), { id, msg, tone, undo: o.undo }].slice(-3));
+      setTimeout(() => dismissToast(id), ms);
+    },
+    [dismissToast],
+  );
+  const fail = useCallback(
+    (msg: string) => notify(translate(locale, "somethingWrong", { msg }), { tone: "error" }),
+    [notify],
+  );
+  const [asking, setAsking] = useState<(ConfirmAsk & { resolve: (yes: boolean) => void }) | null>(null);
+  const confirm = useCallback(
+    (ask: ConfirmAsk) => new Promise<boolean>((resolve) => setAsking({ ...ask, resolve })),
+    [],
+  );
+  const answer = useCallback(
+    (yes: boolean) => {
+      asking?.resolve(yes);
+      setAsking(null);
+    },
+    [asking],
+  );
+  const undoToast = useCallback(
+    (x: Toast) => {
+      dismissToast(x.id);
+      x.undo?.();
+    },
+    [dismissToast],
+  );
 
   const celebrate = useCallback((from?: Element | { x: number; y: number } | null, big = false) => {
     buzz(big ? [14, 60, 22] : 14);
@@ -308,10 +353,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       reload,
       member: (id) => members.find((m) => m.user_id === id),
       notify,
+      fail,
+      confirm,
       celebrate,
       badgeTick,
     }),
-    [ready, userId, profile, household, members, locale, updateProfile, reload, notify, celebrate, badgeTick],
+    [ready, userId, profile, household, members, locale, updateProfile, reload, notify, fail, confirm, celebrate, badgeTick],
   );
 
   const dismissBadge = useCallback(() => setBadgeQueue((q) => q.slice(1)), []);
@@ -327,15 +374,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={value}>
       {children}
-      {toast && (
-        <div className="toast" role="status" key={toast}>
-          <span className="toast-ico">
-            <Icon name="sparkle" size={16} stroke={2} />
-          </span>
-          {toast}
+      {toasts.length > 0 && (
+        <div className="toasts">
+          {toasts.map((x) => (
+            <div
+              key={x.id}
+              className={`toast${x.tone === "error" ? " is-error" : ""}${x.undo ? " has-action" : ""}`}
+              role={x.tone === "error" ? "alert" : "status"}
+            >
+              <span className="toast-ico" aria-hidden="true">
+                <Icon name={x.tone === "error" ? "alert" : "sparkle"} size={16} stroke={2.2} />
+              </span>
+              <span className="toast-msg">{x.msg}</span>
+              {x.undo && (
+                <button type="button" className="toast-action" onClick={() => undoToast(x)}>
+                  {translate(locale, "undo")}
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
       <Confetti bursts={bursts} />
+      {asking && <ConfirmSheet ask={asking} cancelLabel={translate(locale, "cancel")} onAnswer={answer} />}
       {badgeQueue[0] && (
         <BadgePop
           key={badgeQueue[0].id}
@@ -344,5 +405,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         />
       )}
     </AppContext.Provider>
+  );
+}
+
+/** The app's own "are you sure?": a small sheet over whatever is open. Tapping outside or Escape cancels. */
+function ConfirmSheet({ ask, cancelLabel, onAnswer }: { ask: ConfirmAsk; cancelLabel: string; onAnswer: (yes: boolean) => void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  return (
+    <div className="sheet-backdrop confirm-backdrop" onClick={() => onAnswer(false)}>
+      <div
+        className="sheet confirm-sheet"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby={ask.body ? "confirm-body" : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="confirm-title">{ask.title}</h2>
+        {ask.body && <p id="confirm-body" className="muted">{ask.body}</p>}
+        <div className="row">
+          <button ref={cancel} type="button" className="btn secondary grow" onClick={() => onAnswer(false)}>
+            {cancelLabel}
+          </button>
+          <button type="button" className="btn danger-solid grow" onClick={() => onAnswer(true)}>
+            {ask.action}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

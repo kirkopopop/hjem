@@ -17,3 +17,4 @@ export function events(): BabyEvent[];
 export function addEvent(fields: Partial<BabyEvent>): BabyEvent;
 export function updateEvent(id: string, patch: Partial<BabyEvent>): BabyEvent | undefined;
 export function deleteEvent(id: string): BabyEvent | undefined;
+export function rowOf(e: BabyEvent): Omit<BabyEvent, "_s" | "_e">;

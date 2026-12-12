@@ -1,5 +1,5 @@
 // All derived numbers: nights, days, windows, weekly series, wake windows, foods, allergens, growth, targets.
-import { dayKey, nightKey, hourOf, keyAdd, fromKey, median, mean, round, addDays, ageMonths, hToHHMM } from './util.js';
+import { dayKey, nightKey, hourOf, keyAdd, fromKey, median, mean, addDays, ageMonths, hToHHMM } from './util.js';
 import { ALLERGENS } from './foods.js';
 import WHO from './who.json';
 

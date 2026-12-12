@@ -32,7 +32,8 @@ function hydrate(r) {
   e.foods = e.foods || []; e.detail = e.detail || {};
   return e;
 }
-const rowOf = e => { const r = {}; for (const c of COLS) if (e[c] !== undefined) r[c] = e[c]; return r; };
+// The stored columns of an event, without the parsed _s/_e dates.
+export const rowOf = e => { const r = {}; for (const c of COLS) if (e[c] !== undefined) r[c] = e[c]; return r; };
 
 // ---------- bootstrap ----------
 let initFor = null;

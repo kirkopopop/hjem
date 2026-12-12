@@ -24,7 +24,7 @@ export function MealSheet({
   recipe?: Recipe | null;
   onClose: () => void;
 }) {
-  const { t, userId, household, members, notify } = useApp();
+  const { t, userId, household, members, notify, confirm } = useApp();
   const isNew = !meal;
   const titleId = useId();
 
@@ -133,7 +133,7 @@ export function MealSheet({
   }
 
   async function remove() {
-    if (!meal || !window.confirm(`${t("delete")}?`)) return;
+    if (!meal || !(await confirm({ title: t("deleteMealConfirm"), action: t("delete") }))) return;
     setBusy(true);
     const { error } = await supabase().from("meals").delete().eq("id", meal.id);
     if (error) {

@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui";
 import { daysFromToday, formatShortDate, startOfWeekISO } from "@/lib/dates";
 import type { Task, TaskStatus } from "@/lib/types";
 import { compareByPosition, repeatLabel } from "@/lib/tasks";
+import { useLiveSync } from "@/lib/useLiveSync";
 
 const COLUMNS: TaskStatus[] = ["todo", "doing", "done"];
 const DONE_PREVIEW = 6;
@@ -55,7 +56,7 @@ function Column({
   status: TaskStatus;
   title: string;
   count: number;
-  onAdd: () => void;
+  onAdd: (() => void) | null;
   addLabel: string;
   empty: string | null;
   isTarget: boolean;
@@ -68,9 +69,11 @@ function Column({
         <h2>{title}</h2>
         <span className="col-count">{count}</span>
         <span className="grow" />
-        <button type="button" className="icon-btn small" aria-label={addLabel} onClick={onAdd}>
-          <Icon name="plus" size={18} stroke={2.2} />
-        </button>
+        {onAdd && (
+          <button type="button" className="icon-btn small" aria-label={addLabel} onClick={onAdd}>
+            <Icon name="plus" size={18} stroke={2.2} />
+          </button>
+        )}
       </div>
       {empty && <p className="drop-empty">{empty}</p>}
       <ul className="board-list">{children}</ul>
@@ -98,7 +101,7 @@ function Draggable({ task, className, children }: { task: Task; className: strin
 }
 
 export default function TasksPage() {
-  const { t, locale, userId, household, member, members, notify, celebrate } = useApp();
+  const { t, locale, userId, household, member, members, notify, fail, celebrate } = useApp();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
   // The how-to-drag line is shown until it's dismissed once on this device.
@@ -156,32 +159,13 @@ export default function TasksPage() {
   }, [loadTasks]);
 
   // Live sync: any change on another device refreshes the board.
-  useEffect(() => {
-    if (!hid) return;
-    const sb = supabase();
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    const refresh = () => {
-      if (pending) clearTimeout(pending);
-      pending = setTimeout(loadTasks, 150);
-    };
-    const ch = sb
-      .channel(`tasks-${hid}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter: `household_id=eq.${hid}` }, refresh)
-      .subscribe();
-    const onFocus = () => document.visibilityState === "visible" && refresh();
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      if (pending) clearTimeout(pending);
-      document.removeEventListener("visibilitychange", onFocus);
-      sb.removeChannel(ch);
-    };
-  }, [hid, loadTasks]);
+  useLiveSync(hid, "tasks", { tasks: loadTasks });
 
   async function patch(task: Task, fields: Partial<Task>) {
     setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, ...fields } : x)));
     const { error } = await supabase().from("tasks").update(fields).eq("id", task.id);
     if (error) {
-      notify(t("somethingWrong", { msg: error.message }));
+      fail(error.message);
       loadTasks();
       return false;
     }
@@ -235,7 +219,7 @@ export default function TasksPage() {
     const results = await Promise.all(writes);
     const failed = results.find((x) => x.error);
     if (failed?.error) {
-      notify(t("somethingWrong", { msg: failed.error.message }));
+      fail(failed.error.message);
       loadTasks();
     }
   }
@@ -250,7 +234,7 @@ export default function TasksPage() {
       .update({ position: null })
       .in("id", placed.map((x) => x.id));
     if (error) {
-      notify(t("somethingWrong", { msg: error.message }));
+      fail(error.message);
       loadTasks();
     }
   }
@@ -469,10 +453,15 @@ export default function TasksPage() {
               addLabel={t("addTo", { column: t(s) })}
               empty={emptyFor(s)}
               isTarget={!!dragging && target?.status === s && dragging.status !== s}
-              onAdd={() => {
-                setNewStatus(s);
-                setEditing("new");
-              }}
+              // New tasks start in To do or Doing; Done fills up by finishing them.
+              onAdd={
+                s === "done"
+                  ? null
+                  : () => {
+                      setNewStatus(s);
+                      setEditing("new");
+                    }
+              }
             >
               {!loaded &&
                 [0, 1, 2].slice(0, s === "todo" ? 3 : 2).map((i) => (

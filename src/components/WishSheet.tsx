@@ -23,7 +23,7 @@ export function WishSheet({
   /** Open the purchase form pre-filled from this (bought) wish. */
   onTrack?: (item: WishItem) => void;
 }) {
-  const { t, userId, household, members, member } = useApp();
+  const { t, userId, household, members, member, confirm } = useApp();
   const isNew = !item;
   const titleId = useId();
   const firstField = useRef<HTMLInputElement>(null);
@@ -89,7 +89,7 @@ export function WishSheet({
   }
 
   async function remove() {
-    if (!item || !window.confirm(t("deleteWishConfirm"))) return;
+    if (!item || !(await confirm({ title: t("deleteWishConfirm"), action: t("delete") }))) return;
     setBusy(true);
     const { error } = await supabase().from("wishlist_items").delete().eq("id", item.id);
     if (error) {

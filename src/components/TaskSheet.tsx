@@ -11,7 +11,7 @@ import { PRIORITIES, REPEAT_PRESETS, formatRepeat, parseRepeat, repeatLabel, typ
 const isPreset = (r: string) => (REPEAT_PRESETS as readonly string[]).includes(r);
 
 export function TaskSheet({ task, onClose, initialStatus = "todo" }: { task: Task | null; onClose: () => void; initialStatus?: TaskStatus }) {
-  const { t, userId, household, members } = useApp();
+  const { t, userId, household, members, confirm } = useApp();
   const isNew = !task;
   const titleId = useId();
   const firstField = useRef<HTMLInputElement>(null);
@@ -72,7 +72,7 @@ export function TaskSheet({ task, onClose, initialStatus = "todo" }: { task: Tas
   }
 
   async function remove() {
-    if (!task || !window.confirm(t("deleteConfirm"))) return;
+    if (!task || !(await confirm({ title: t("deleteConfirm"), action: t("delete") }))) return;
     setBusy(true);
     const { error } = await supabase().from("tasks").delete().eq("id", task.id);
     if (error) {
