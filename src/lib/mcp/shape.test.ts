@@ -91,6 +91,22 @@ describe("baby day summary", () => {
     });
   });
 
+  it("lists per-food amounts in grams or pieces", () => {
+    const meal = ev({
+      kind: "solids",
+      started_at: "2026-12-01T11:00:00Z",
+      foods: ["Chicken", "Vegetables", "Banana"],
+      detail: { meal: "lunch", reaction: "none", amounts: { Chicken: { qty: 200, unit: "g" }, Banana: { qty: 1, unit: "pc" }, Vegetables: { qty: 0, unit: "g" } } },
+    });
+    expect(compactEvent(meal, TZ)).toEqual({
+      at: "12:00",
+      kind: "solids",
+      foods: ["Chicken", "Vegetables", "Banana"],
+      meal: "lunch",
+      amounts: { Chicken: "200 g", Banana: "1 pc" },
+    });
+  });
+
   it("shows events compactly in local time", () => {
     expect(compactEvent(events[2], TZ)).toEqual({ at: "08:00", kind: "solids", foods: ["Porridge"], meal: "breakfast" });
     expect(compactEvent(ev({ kind: "sleep", subtype: "nap", started_at: "2026-12-01T09:40:00Z" }), TZ)).toEqual({

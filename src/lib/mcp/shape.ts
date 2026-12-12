@@ -107,6 +107,14 @@ export function compactEvent(e: BabyEvent, tz: string) {
   if (e.foods?.length) out.foods = e.foods;
   const d = e.detail ?? {};
   for (const k of ["meal", "portion", "reaction"] as const) if (d[k] && d[k] !== "none") out[k] = d[k];
+  // Per-food amounts, e.g. { Chicken: "200 g", Banana: "1 pc" }.
+  const amounts = d.amounts as Record<string, { qty?: number; unit?: string }> | undefined;
+  if (amounts && typeof amounts === "object") {
+    const shown = Object.entries(amounts)
+      .filter(([, a]) => a && Number(a.qty) > 0)
+      .map(([food, a]) => [food, `${Number(a.qty)} ${a.unit === "pc" ? "pc" : "g"}`]);
+    if (shown.length) out.amounts = Object.fromEntries(shown);
+  }
   if (e.note) out.note = e.note;
   return out;
 }
