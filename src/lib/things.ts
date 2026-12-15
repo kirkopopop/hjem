@@ -103,6 +103,15 @@ export function warrantyState(p: Pick<Purchase, "warranty_until">): { state: War
   return { state: "ok", days };
 }
 
+/** Share of the warranty still to run, 0..1. Without a purchase date, a two-year warranty is assumed. */
+export function warrantyLeft(p: Pick<Purchase, "warranty_until" | "purchased_on">): number {
+  if (!p.warranty_until) return 0;
+  const left = daysFromToday(p.warranty_until);
+  if (left <= 0) return 0;
+  const total = p.purchased_on ? left - daysFromToday(p.purchased_on) : 730;
+  return total > 0 ? Math.min(1, left / total) : 1;
+}
+
 /** "2y 3m left", "8m left", "45 days left". */
 export function timeLeft(days: number) {
   if (days < 60) return `${days} ${days === 1 ? "day" : "days"} left`;

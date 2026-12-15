@@ -3,6 +3,7 @@ import { esc, hhmm, dur, fmtDateDow, dayKey, addDays, hToHHMM } from './util.js'
 import { ICON, KCOLOR } from './icons.js';
 import { state } from './store.js';
 import { fmtAmount } from './foods.js';
+import { foodPic, picUrl } from '../lib/pics.ts';
 
 // Overlays (sheets, toasts, tooltips) go into the mounted view's shadow root so its styles apply.
 let layerEl = null;
@@ -50,7 +51,7 @@ export function member(id) { return state.members[id] || null; }
 export function byline(e) {
   if (e.source === 'mybaby') return `<span class="by" title="Imported from MyBaby">MyBaby</span>`;
   const m = member(e.created_by); if (!m) return '';
-  return `<span class="by"><i class="dot" style="background:${esc(m.color)}"></i>${esc(m.name)}</span>`;
+  return `<span class="by" title="${esc(m.name)}"><i class="avatar" style="background:${esc(m.color)}" aria-hidden="true">${esc(m.name.trim().charAt(0).toUpperCase())}</i><span class="sr">${esc(m.name)}</span></span>`;
 }
 
 const SUB = { formula: 'Formula', breast_milk: 'Breast milk', wet: 'Wet', dirty: 'Dirty', mixed: 'Wet + dirty', dry: 'Dry', left: 'Left', right: 'Right', both: 'Both sides', weight: 'Weight', length: 'Length', head: 'Head' };
@@ -77,12 +78,40 @@ export function describe(e) {
   if (t === 'walk') return { kind: 'walk', title: 'Walk', sub: e._e ? `${hhmm(e._s)}–${hhmm(e._e)} · ${dur(e._e - e._s)}` : '' };
   return { kind: 'note', title: 'Note', sub: e.note || '' };
 }
+// ---- pictures: the same small drawings as the rest of hjem (public/pics) ----
+export const pic = (name, size = 32) => `<img class="pic" src="${picUrl(name)}" width="${size}" height="${size}" alt="" draggable="false">`;
+const KIND_PIC = { bottle: 'bottle', nursing: 'bottle', pump: 'bottle', solids: 'porridge', nappy: 'nappies', med: 'medicine', growth: 'scale', milestone: 'star', bath: 'duck', walk: 'pram', note: 'note' };
+export const kindPic = kind => KIND_PIC[kind] || 'note';
+export function eventPics(e) {
+  if (e.kind === 'sleep') return [e.subtype === 'night' ? 'moon' : 'nap'];
+  if (e.kind === 'solids' && e.foods.length) return [...new Set(e.foods.map(foodPic))].slice(0, 2);
+  return [kindPic(e.kind)];
+}
+
+/** A ring filled to `value` (0..1) with anything in the middle. Not animated: these views redraw as time passes. */
+export function ring(value, size, stroke, inner, color = 'var(--accent)') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, value || 0));
+  const circle = extra => `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke-width="${stroke}" ${extra}/>`;
+  return `<span class="dial" style="--k:${color};width:${size}px;height:${size}px"><svg width="${size}" height="${size}" aria-hidden="true">${circle('class="dial-track"')}${v > 0 ? circle(`class="dial-value" stroke-linecap="round" stroke-dasharray="${(c * v).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"`) : ''}</svg>${inner}</span>`;
+}
+
+/** Where a value and its target band sit along a scale, in percent. */
+export function gaugeAt({ v, lo, hi, min, max }) {
+  const at = x => Math.max(0, Math.min(100, ((x - min) / (max - min)) * 100));
+  return { at: at(v), from: at(lo), to: at(hi) };
+}
+/** A target as a picture: the band to be in, and a marker for where things are. Counts of a few things show as dots. */
+export function gauge(g, status) {
+  if (g.of) return `<span class="gauge-dots is-${status}" aria-hidden="true">${[...Array(g.of).keys()].map(i => `<i${i < g.v ? ' class="on"' : ''}></i>`).join('')}</span>`;
+  const p = gaugeAt(g);
+  return `<span class="gauge is-${status}" aria-hidden="true"><i class="gauge-band" style="left:${p.from.toFixed(1)}%;right:${(100 - p.to).toFixed(1)}%"></i><i class="gauge-dot" style="left:${p.at.toFixed(1)}%"></i></span>`;
+}
+
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
 export function entryRow(e) {
   const d = describe(e);
-  const kc = e.kind === 'sleep' && e.subtype !== 'night' ? 'var(--nap)' : KCOLOR[d.kind];
-  return `<button class="entry" data-id="${esc(e.id)}"><span class="t">${hhmm(e._s)}</span><span class="ic" style="--k:${kc}">${ICON[d.kind] || ICON.note}</span><span class="txt"><b>${esc(d.title)}</b>${d.sub ? `<div class="s">${esc(d.sub)}</div>` : ''}</span>${byline(e)}</button>`;
+  return `<button class="entry" data-id="${esc(e.id)}"><span class="t">${hhmm(e._s)}</span><span class="pics">${eventPics(e).map(p => pic(p, 34)).join('')}</span><span class="txt"><b>${esc(d.title)}</b>${d.sub ? `<div class="s">${esc(d.sub)}</div>` : ''}</span>${byline(e)}</button>`;
 }
 
 export function dayLabel(k) {

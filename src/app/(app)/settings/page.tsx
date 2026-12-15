@@ -146,7 +146,6 @@ export default function SettingsPage() {
           <span className="set-ico"><Icon name="medal" size={20} /></span>
           <span className="set-text">
             <span className="set-title">{t("navBadges")}</span>
-            <span className="set-hint">{t("badgesLinkHint")}</span>
           </span>
           <span className="set-chevron" aria-hidden="true">›</span>
         </Link>
@@ -226,9 +225,9 @@ export default function SettingsPage() {
           </ul>
           <div className="account-block stack" style={{ gap: 10 }}>
           <h3 id="invite-h" style={{ fontSize: 15, fontWeight: 800 }}>{t("invite")}</h3>
-          <p className="lead" style={{ margin: 0 }}>{t("inviteLead")}</p>
           {code ? (
             <div className="stack invite-box">
+              <p className="small" style={{ margin: 0 }}>{t("inviteLead")}</p>
               <span className="code" aria-live="polite">{code}</span>
               <div className="row" style={{ flexWrap: "wrap" }}>
                 <button type="button" className="btn small" onClick={share}>
@@ -255,7 +254,6 @@ export default function SettingsPage() {
             <span className="set-ico"><Icon name="baby" size={18} /></span>
             {t("babySettings")}
           </h2>
-          <p className="lead" style={{ margin: 0 }}>{t("babySettingsLead")}</p>
           <BabyMount view="settings" />
         </section>
 

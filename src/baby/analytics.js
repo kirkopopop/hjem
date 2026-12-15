@@ -226,31 +226,32 @@ export function scorecard(m, st, now = new Date()) {
   const baby = m.baby; const ageM = ageMonths(fromKey(baby.birth_date), now);
   const t = targets(baby, st);
   const rows = [];
-  const S = (label, nowTxt, target, status, txt, group) => rows.push({ label, now: nowTxt, target, status, txt, group });
+  // `g` is the same target as numbers, for drawing: the value, the band it should be in, and the ends of the scale.
+  const S = (label, nowTxt, target, status, txt, group, g = null) => rows.push({ label, now: nowTxt, target, status, txt, group, g });
   const inBand = (x, a, b) => x != null && x >= a && x <= b;
   // sleep
-  if (st.bedH != null) S('Bedtime', hToHHMM(st.bedH), `${hToHHMM(t.bedFrom)}–${hToHHMM(t.bedTo)}`, inBand(st.bedH, t.bedFrom - 0.01, t.bedTo + 0.01) ? 'good' : Math.abs(st.bedH - (st.bedH > t.bedTo ? t.bedTo : t.bedFrom)) <= 0.5 ? 'warn' : 'bad', inBand(st.bedH, t.bedFrom - 0.01, t.bedTo + 0.01) ? 'On target' : st.bedH > t.bedTo ? 'Later than target' : 'Earlier than target', 'Sleep');
-  if (st.lastNapH != null) S('Last nap ends', hToHHMM(st.lastNapH), `by ${hToHHMM(t.lastNapBy)}`, st.lastNapH <= t.lastNapBy + 0.01 ? 'good' : st.lastNapH <= t.lastNapBy + 0.5 ? 'warn' : 'bad', st.lastNapH <= t.lastNapBy + 0.01 ? 'On target' : 'Too late', 'Sleep');
-  if (st.gapH != null) S('Awake before bed', `${st.gapH.toFixed(1)} h`, `${t.gapMin}–${t.gapMax} h`, inBand(st.gapH, t.gapMin - 0.05, t.gapMax + 0.05) ? 'good' : 'warn', inBand(st.gapH, t.gapMin - 0.05, t.gapMax + 0.05) ? 'On target' : st.gapH < t.gapMin ? 'Short' : 'Long', 'Sleep');
-  if (st.nightH != null) S('Night sleep', `${st.nightH.toFixed(1)} h`, '10–12 h', st.nightH >= 10 ? 'good' : st.nightH >= 9.5 ? 'warn' : 'bad', st.nightH >= 10 ? 'On target' : 'Short', 'Sleep');
-  if (st.totalH != null) S('Total sleep per 24 h', `${st.totalH.toFixed(1)} h`, '12–16 h', inBand(st.totalH, 12, 16) ? 'good' : 'warn', inBand(st.totalH, 12, 16) ? 'In range' : 'Outside range', 'Sleep');
-  if (st.through != null) S('Nights slept through', `${Math.round(st.through)}%`, 'more over time', st.through >= 60 ? 'good' : 'info', st.through >= 60 ? 'Good' : 'Building', 'Sleep');
-  if (st.naps != null) S('Naps', `${st.naps.toFixed(1)}/day · ${st.napH.toFixed(1)} h`, ageM < 12 ? '2 naps, 2.5–3.5 h' : '1–2 naps, 2–3 h', st.napH <= 3.6 && st.napH >= 2 ? 'good' : 'warn', st.napH > 3.6 ? 'A lot of day sleep' : st.napH < 2 ? 'Little day sleep' : 'In range', 'Sleep');
+  if (st.bedH != null) S('Bedtime', hToHHMM(st.bedH), `${hToHHMM(t.bedFrom)}–${hToHHMM(t.bedTo)}`, inBand(st.bedH, t.bedFrom - 0.01, t.bedTo + 0.01) ? 'good' : Math.abs(st.bedH - (st.bedH > t.bedTo ? t.bedTo : t.bedFrom)) <= 0.5 ? 'warn' : 'bad', inBand(st.bedH, t.bedFrom - 0.01, t.bedTo + 0.01) ? 'On target' : st.bedH > t.bedTo ? 'Later than target' : 'Earlier than target', 'Sleep', { v: st.bedH, lo: t.bedFrom, hi: t.bedTo, min: t.bedFrom - 1.5, max: t.bedTo + 1.5 });
+  if (st.lastNapH != null) S('Last nap ends', hToHHMM(st.lastNapH), `by ${hToHHMM(t.lastNapBy)}`, st.lastNapH <= t.lastNapBy + 0.01 ? 'good' : st.lastNapH <= t.lastNapBy + 0.5 ? 'warn' : 'bad', st.lastNapH <= t.lastNapBy + 0.01 ? 'On target' : 'Too late', 'Sleep', { v: st.lastNapH, lo: t.lastNapBy - 3, hi: t.lastNapBy, min: t.lastNapBy - 3, max: t.lastNapBy + 2 });
+  if (st.gapH != null) S('Awake before bed', `${st.gapH.toFixed(1)} h`, `${t.gapMin}–${t.gapMax} h`, inBand(st.gapH, t.gapMin - 0.05, t.gapMax + 0.05) ? 'good' : 'warn', inBand(st.gapH, t.gapMin - 0.05, t.gapMax + 0.05) ? 'On target' : st.gapH < t.gapMin ? 'Short' : 'Long', 'Sleep', { v: st.gapH, lo: t.gapMin, hi: t.gapMax, min: t.gapMin - 1.5, max: t.gapMax + 1.5 });
+  if (st.nightH != null) S('Night sleep', `${st.nightH.toFixed(1)} h`, '10–12 h', st.nightH >= 10 ? 'good' : st.nightH >= 9.5 ? 'warn' : 'bad', st.nightH >= 10 ? 'On target' : 'Short', 'Sleep', { v: st.nightH, lo: 10, hi: 12, min: 7, max: 13 });
+  if (st.totalH != null) S('Total sleep per 24 h', `${st.totalH.toFixed(1)} h`, '12–16 h', inBand(st.totalH, 12, 16) ? 'good' : 'warn', inBand(st.totalH, 12, 16) ? 'In range' : 'Outside range', 'Sleep', { v: st.totalH, lo: 12, hi: 16, min: 9, max: 18 });
+  if (st.through != null) S('Nights slept through', `${Math.round(st.through)}%`, '60% or more', st.through >= 60 ? 'good' : 'info', st.through >= 60 ? 'Good' : 'Building', 'Sleep', { v: st.through, lo: 60, hi: 100, min: 0, max: 100 });
+  if (st.naps != null) S('Naps', `${st.naps.toFixed(1)}/day · ${st.napH.toFixed(1)} h`, ageM < 12 ? '2 naps, 2.5–3.5 h' : '1–2 naps, 2–3 h', st.napH <= 3.6 && st.napH >= 2 ? 'good' : 'warn', st.napH > 3.6 ? 'A lot of day sleep' : st.napH < 2 ? 'Little day sleep' : 'In range', 'Sleep', { v: st.napH, lo: 2, hi: 3.6, min: 0.5, max: 5 });
   // feeding
   const band = milkBand(ageM);
-  if (band && st.ml != null) S('Milk per day', `${Math.round(st.ml)} ml`, `${band[0]}–${band[1]} ml`, inBand(st.ml, band[0], band[1]) ? 'good' : 'warn', inBand(st.ml, band[0], band[1]) ? 'In range' : st.ml > band[1] ? 'Above range' : 'Below range', 'Feeding');
-  if (st.bottles != null && ageM >= 8) S('Bottles', `${st.bottles.toFixed(1)}/day${st.small >= 0.5 ? `, ${st.small.toFixed(1)} small` : ''}`, ageM >= 11 ? '2–3 full bottles' : '3–4 full bottles', st.bottles <= (ageM >= 11 ? 3.4 : 4.4) && st.small < 0.5 ? 'good' : 'warn', st.small >= 0.5 ? 'Top-ups to fold in' : st.bottles > (ageM >= 11 ? 3.4 : 4.4) ? 'More than needed' : 'On target', 'Feeding');
+  if (band && st.ml != null) S('Milk per day', `${Math.round(st.ml)} ml`, `${band[0]}–${band[1]} ml`, inBand(st.ml, band[0], band[1]) ? 'good' : 'warn', inBand(st.ml, band[0], band[1]) ? 'In range' : st.ml > band[1] ? 'Above range' : 'Below range', 'Feeding', { v: st.ml, lo: band[0], hi: band[1], min: 0, max: band[1] * 1.4 });
+  if (st.bottles != null && ageM >= 8) S('Bottles', `${st.bottles.toFixed(1)}/day${st.small >= 0.5 ? `, ${st.small.toFixed(1)} small` : ''}`, ageM >= 11 ? '2–3 full bottles' : '3–4 full bottles', st.bottles <= (ageM >= 11 ? 3.4 : 4.4) && st.small < 0.5 ? 'good' : 'warn', st.small >= 0.5 ? 'Top-ups to fold in' : st.bottles > (ageM >= 11 ? 3.4 : 4.4) ? 'More than needed' : 'On target', 'Feeding', { v: st.bottles, lo: ageM >= 11 ? 2 : 3, hi: ageM >= 11 ? 3 : 4, min: 0, max: 7 });
   if (ageM >= 6) {
     const want = ageM >= 8.5 ? 3 : 2;
     const v = st.solids ?? 0;
-    S('Solid meals', `${v.toFixed(1)}/day`, ageM >= 8.5 ? '3 meals + 1–2 snacks' : '2–3 meals', v >= want - 0.15 ? 'good' : v >= want - 1 ? 'warn' : 'bad', v >= want - 0.15 ? 'On target' : 'Add a meal', 'Feeding');
+    S('Solid meals', `${v.toFixed(1)}/day`, ageM >= 8.5 ? '3 meals + 1–2 snacks' : '2–3 meals', v >= want - 0.15 ? 'good' : v >= want - 1 ? 'warn' : 'bad', v >= want - 0.15 ? 'On target' : 'Add a meal', 'Feeding', { v, lo: want, hi: 5, min: 0, max: 5 });
   }
   const tx = textures(m, st.from, st.to);
-  if (ageM >= 8) S('Lumpy or finger food', tx.n ? `${Math.round((tx.c.lumpy + tx.c.finger) / tx.n * 100)}% of meals` : 'not logged', 'most meals by 9 months', !tx.n ? 'info' : (tx.c.lumpy + tx.c.finger) / tx.n >= 0.5 ? 'good' : 'warn', !tx.n ? 'Log texture' : (tx.c.lumpy + tx.c.finger) / tx.n >= 0.5 ? 'On track' : 'Move to lumpier', 'Feeding');
+  if (ageM >= 8) S('Lumpy or finger food', tx.n ? `${Math.round((tx.c.lumpy + tx.c.finger) / tx.n * 100)}% of meals` : 'not logged', 'most meals by 9 months', !tx.n ? 'info' : (tx.c.lumpy + tx.c.finger) / tx.n >= 0.5 ? 'good' : 'warn', !tx.n ? 'Log texture' : (tx.c.lumpy + tx.c.finger) / tx.n >= 0.5 ? 'On track' : 'Move to lumpier', 'Feeding', tx.n ? { v: (tx.c.lumpy + tx.c.finger) / tx.n * 100, lo: 50, hi: 100, min: 0, max: 100 } : null);
   const al = allergens(m, now).filter(a => ['egg', 'peanut', 'dairy', 'wheat', 'fish', 'sesame'].includes(a.key));
   const intro = al.filter(a => a.n), regular = al.filter(a => a.recent);
-  if (ageM >= 6) S('Common allergens', `${intro.length} of 6 tried, ${regular.length} recent`, 'all 6 in regular rotation', regular.length === 6 ? 'good' : intro.length >= 4 ? 'warn' : 'bad', regular.length === 6 ? 'On track' : `Missing: ${al.filter(a => !a.n).map(a => a.name).join(', ') || 'none'}`, 'Feeding');
-  S('Vitamin D', `${st.vitdDays} of ${st.nDays} days`, '10 µg every day', st.vitdDays >= st.nDays - 1 ? 'good' : st.vitdDays ? 'warn' : 'info', st.vitdDays >= st.nDays - 1 ? 'On track' : st.vitdDays ? 'Some days missed' : 'Not logged', 'Feeding');
+  if (ageM >= 6) S('Common allergens', `${intro.length} of 6 tried, ${regular.length} recent`, 'all 6 in regular rotation', regular.length === 6 ? 'good' : intro.length >= 4 ? 'warn' : 'bad', regular.length === 6 ? 'On track' : `Missing: ${al.filter(a => !a.n).map(a => a.name).join(', ') || 'none'}`, 'Feeding', { v: regular.length, lo: 6, hi: 6, min: 0, max: 6, of: 6 });
+  S('Vitamin D', `${st.vitdDays} of ${st.nDays} days`, '10 µg every day', st.vitdDays >= st.nDays - 1 ? 'good' : st.vitdDays ? 'warn' : 'info', st.vitdDays >= st.nDays - 1 ? 'On track' : st.vitdDays ? 'Some days missed' : 'Not logged', 'Feeding', { v: st.vitdDays, lo: st.nDays - 1, hi: st.nDays, min: 0, max: st.nDays });
   return { rows, t };
 }
 

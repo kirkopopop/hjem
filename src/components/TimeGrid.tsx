@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "./AppProvider";
+import { Icon } from "./Icon";
+import { Pic } from "./Pic";
 import { fmtTime } from "@/lib/calendar";
+import { sunTimes } from "@/lib/daylight";
+import { eventPic } from "@/lib/pics";
 import { daysFromToday, intlLocale, localISODate } from "@/lib/dates";
 import type { CalendarEvent, CalendarRow } from "@/lib/types";
 
@@ -11,16 +15,6 @@ const MIN_EVENT_MIN = 25;
 function localMidnight(iso: string) {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).getTime();
-}
-
-/** Dark or light text, whichever reads better on the calendar colour. */
-function textOn(hex: string) {
-  const h = hex.replace("#", "");
-  if (h.length !== 6) return "#17201f";
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  return L > 0.35 ? "#17201f" : "#ffffff";
 }
 
 type Placed = { e: CalendarEvent; startMin: number; endMin: number; col: number; cols: number };
@@ -99,20 +93,22 @@ export function TimeGrid({
     return () => clearInterval(id);
   }, []);
 
-  // Start scrolled to the morning, or to just before now if that's later.
+  const perDay = useMemo(() => days.map((d) => ({ d, timed: layoutDay(events, d), allDay: allDayOn(events, d), sun: sunTimes(d) })), [days, events]);
+
+  // Start scrolled to the first thing that happens, or to just before now when today is showing.
   const showsToday = days.includes(today);
+  const firstHour = Math.floor(Math.min(...perDay.flatMap((x) => x.timed.map((p) => p.startMin)), 9 * 60) / 60) - 1;
   const daysKey = days.join(",");
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       const el = scroller.current;
       if (!el) return;
       const h = new Date().getHours();
-      el.scrollTop = (showsToday ? Math.max(7, h - 1) : 7) * hourH;
+      el.scrollTop = Math.max(0, showsToday ? Math.max(firstHour, h - 1) : firstHour) * hourH;
     });
     return () => cancelAnimationFrame(id);
-  }, [daysKey, hourH, showsToday]);
+  }, [daysKey, hourH, showsToday, firstHour]);
 
-  const perDay = useMemo(() => days.map((d) => ({ d, timed: layoutDay(events, d), allDay: allDayOn(events, d) })), [days, events]);
   const anyAllDay = perDay.some((x) => x.allDay.length);
   const cols = `52px repeat(${days.length}, minmax(0, 1fr))`;
   const loc = intlLocale(locale);
@@ -156,7 +152,7 @@ export function TimeGrid({
                     href={e.html_link ?? undefined}
                     target="_blank"
                     rel="noreferrer"
-                    style={{ background: c, color: textOn(c) }}
+                    style={{ "--c": c } as React.CSSProperties}
                     title={e.title}
                   >
                     {e.title || "—"}
@@ -177,12 +173,27 @@ export function TimeGrid({
               </span>
             ))}
           </div>
-          {perDay.map(({ d, timed }) => (
+          {perDay.map(({ d, timed, sun }) => (
             <div key={d} className="tg-col" style={{ backgroundSize: `100% ${hourH}px` }}>
+              {/* The dark hours are shaded, with the sun marked where it comes up and goes down. */}
+              <span className="tg-dark" style={{ top: 0, height: (sun.rise / 60) * hourH }} aria-hidden="true" />
+              <span className="tg-dark" style={{ top: (sun.set / 60) * hourH, bottom: 0 }} aria-hidden="true" />
+              {days.length === 1 && (
+                <>
+                  <span className="tg-sun" style={{ top: (sun.rise / 60) * hourH }} aria-hidden="true">
+                    <Icon name="sun" size={15} stroke={2} />
+                  </span>
+                  <span className="tg-sun is-set" style={{ top: (sun.set / 60) * hourH }} aria-hidden="true">
+                    <Icon name="moon" size={15} stroke={2} />
+                  </span>
+                </>
+              )}
               {timed.map((p) => {
                 const c = calendars.get(p.e.calendar_id)?.color ?? "#8a9693";
                 const height = ((p.endMin - p.startMin) / 60) * hourH;
                 const roomy = height >= 34;
+                const pic = days.length === 1 && p.cols <= 2 && height >= 50 ? eventPic(p.e.title) : null;
+                const until = days.length === 1 ? `–${fmtTime(p.e.ends_at, locale)}` : "";
                 return (
                   <a
                     key={`${p.e.id}-${d}`}
@@ -196,12 +207,15 @@ export function TimeGrid({
                       height: Math.max(height - 2, 16),
                       left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                       width: `calc(${100 / p.cols}% - 4px)`,
-                      background: c,
-                      color: textOn(c),
-                    }}
+                      "--c": c,
+                    } as React.CSSProperties}
                   >
-                    <span className="tg-ev-title">{p.e.title || "—"}</span>
-                    {roomy && <span className="tg-ev-time">{fmtTime(p.e.starts_at, locale)}</span>}
+                    <span className="tg-ev-text">
+                      <span className="tg-ev-title">{p.e.title || "—"}</span>
+                      {roomy && <span className="tg-ev-time">{fmtTime(p.e.starts_at, locale)}{until}</span>}
+                      {days.length === 1 && height >= 66 && p.e.location && <span className="tg-ev-time">{p.e.location}</span>}
+                    </span>
+                    {pic && <Pic name={pic} size={40} />}
                   </a>
                 );
               })}

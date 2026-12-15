@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sky } from "./daylight";
+import { sky, sunTimes } from "./daylight";
 
 // Times are given in UTC; Denmark is UTC+1 in winter and UTC+2 in summer.
 const at = (iso: string, offset: number) => sky(new Date(iso), offset);
@@ -25,5 +25,22 @@ describe("sky", () => {
       expect(t).toBeGreaterThanOrEqual(0);
       expect(t).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe("sunTimes", () => {
+  it("is close to the almanac for Copenhagen", () => {
+    const winter = sunTimes("2026-12-21", 1); // 08:37 to 15:38
+    expect(Math.abs(winter.rise - (8 * 60 + 37))).toBeLessThan(15);
+    expect(Math.abs(winter.set - (15 * 60 + 38))).toBeLessThan(15);
+    const summer = sunTimes("2026-06-21", 2); // 04:25 to 21:57
+    expect(Math.abs(summer.rise - (4 * 60 + 25))).toBeLessThan(15);
+    expect(Math.abs(summer.set - (21 * 60 + 57))).toBeLessThan(15);
+  });
+
+  it("agrees with sky about when it is day", () => {
+    const { rise, set } = sunTimes("2026-03-21", 1);
+    const atMin = (min: number) => sky(new Date(Date.UTC(2026, 2, 21, 0, min - 60)), 1).day;
+    expect([atMin(rise - 5), atMin(rise + 5), atMin(set - 5), atMin(set + 5)]).toEqual([false, true, true, false]);
   });
 });

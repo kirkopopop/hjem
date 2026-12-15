@@ -59,22 +59,25 @@ export default function BadgesPage() {
 
   function tile(def: BadgeDef, row: BadgeRow | undefined, showProgress: boolean) {
     const n = def.metric ? Math.min(counts[def.metric], def.target ?? 0) : 0;
+    const share = showProgress && def.metric && def.target ? n / def.target : 0;
     return (
       <li key={def.key} className={`badge-tile${row ? " is-earned" : ""}`}>
-        <span className="badge-icon">
-          <Icon name={row ? def.icon : "lock"} size={26} stroke={1.9} />
+        <span className="badge-ring">
+          <ProgressRing value={row ? 0 : share} size={76} stroke={4.5}>
+            <span className="badge-icon">
+              <Icon name={def.icon} size={28} stroke={1.9} />
+            </span>
+          </ProgressRing>
         </span>
         <span className="badge-name">{t(badgeName(def.key))}</span>
         <span className="badge-desc">{t(badgeDesc(def.key))}</span>
         {row ? (
-          <span className="badge-foot">{t("earnedOn", { date: fmt(row.earned_at) })}</span>
-        ) : showProgress && def.metric && def.target && def.target > 1 ? (
           <span className="badge-foot">
-            <span className="bar" aria-hidden="true">
-              <span style={{ width: `${(n / def.target) * 100}%` }} />
-            </span>
-            {t("progress", { n, target: def.target })}
+            <span className="sr-only">{t("earnedOn", { date: fmt(row.earned_at) })}</span>
+            <span aria-hidden="true">{fmt(row.earned_at)}</span>
           </span>
+        ) : share > 0 ? (
+          <span className="badge-foot">{t("progress", { n, target: def.target! })}</span>
         ) : null}
       </li>
     );
@@ -104,12 +107,11 @@ export default function BadgesPage() {
         </ProgressRing>
         <span className="badges-hero-text">
           <b>{t("badgesEarnedOf", { n: mineEarned, total: shelf })}</b>
-          <span className="small muted" style={{ lineHeight: 1.45 }}>
-            {loaded && earned.length === 0 ? t("noBadgesYet") : t("badgesLead")}
-          </span>
+          {loaded && earned.length === 0 && <span className="small muted">{t("noBadgesYet")}</span>}
           {loaded && next && (
-            <span className="small" style={{ color: "var(--accent-ink)", fontWeight: 700 }}>
-              {t("badgesNextUp", { name: t(badgeName(next.d.key)) })} · {Math.round(next.p * 100)}%
+            <span className="badges-next">
+              <Icon name={next.d.icon} size={18} stroke={2} />
+              {t("badgesNextUp", { name: t(badgeName(next.d.key)) })}
             </span>
           )}
         </span>
@@ -134,17 +136,14 @@ export default function BadgesPage() {
 
       {others.map((m) => {
         const theirs = personal.filter((d) => find(d.key, m.user_id));
+        if (!theirs.length) return null;
         return (
           <section key={m.user_id}>
             <h2 className="section-label row" style={{ gap: 8 }}>
               <Avatar name={m.profile.display_name} color={m.profile.color} size={22} />
               {t("personalBadges", { name: m.profile.display_name })}
             </h2>
-            {theirs.length ? (
-              <ul className="badge-grid">{theirs.map((d) => tile(d, find(d.key, m.user_id), false))}</ul>
-            ) : (
-              <p className="small muted" style={{ margin: "0 2px" }}>—</p>
-            )}
+            <ul className="badge-grid">{theirs.map((d) => tile(d, find(d.key, m.user_id), false))}</ul>
           </section>
         );
       })}

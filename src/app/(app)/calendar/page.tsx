@@ -6,6 +6,7 @@ import { useApp } from "@/components/AppProvider";
 import { Icon } from "@/components/Icon";
 import { EventSheet } from "@/components/EventSheet";
 import { TimeGrid } from "@/components/TimeGrid";
+import { EmptyState } from "@/components/ui";
 import { calendarLabel, eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
 import { addDays, daysFromToday, formatDayMonth, formatWeekday, intlLocale, localISODate, mondayOf } from "@/lib/dates";
 
@@ -62,12 +63,17 @@ export default function CalendarPage() {
         <div className="page-head">
           <h1 className="page-title">{t("calendar")}</h1>
         </div>
-        <section className="card stack">
-          <h2>{t("connectCalendarTitle")}</h2>
-          <p className="lead" style={{ margin: 0 }}>{t("connectCalendarLead")}</p>
-          <Link href="/settings#calendars" className="btn" style={{ textDecoration: "none" }}>
-            {t("connectGoogle")}
-          </Link>
+        <section className="card">
+          <EmptyState
+            pics={["swim", "cake", "dinner"]}
+            title={t("connectCalendarTitle")}
+            hint={t("connectCalendarLead")}
+            action={
+              <Link href="/settings#calendars" className="btn">
+                {t("connectGoogle")}
+              </Link>
+            }
+          />
         </section>
       </>
     );
@@ -77,8 +83,8 @@ export default function CalendarPage() {
     <div className="cal-page">
       <div className="page-head">
         <div>
-          <span className="eyebrow" aria-live="polite">{title}</span>
           <h1 className="page-title">{t("calendar")}</h1>
+          <span className="page-sub" aria-live="polite">{title}</span>
         </div>
         <button type="button" className="icon-btn round" aria-label={t("refresh")} onClick={() => sync(true)} disabled={syncing}>
           <span className={syncing ? "spin" : ""} style={{ display: "inline-flex" }}>
@@ -124,7 +130,8 @@ export default function CalendarPage() {
       {view === "day" && (
         <div className="week-days" style={{ marginBottom: 10 }}>
           {week.map((d) => {
-            const has = eventsOnDay(visibleEvents, d).length > 0;
+            // One dot for each calendar with something that day, in its colour.
+            const dots = [...new Set(eventsOnDay(visibleEvents, d).map((e) => byId.get(e.calendar_id)?.color ?? "var(--muted)"))].slice(0, 4);
             const sel = d === selected;
             return (
               <button
@@ -137,7 +144,11 @@ export default function CalendarPage() {
               >
                 <span className="wday-dow">{new Intl.DateTimeFormat(loc, { weekday: "short" }).format(new Date(`${d}T12:00:00`))}</span>
                 <span className="wday-num">{Number(d.slice(8))}</span>
-                <span className="wday-dot" style={{ opacity: has ? 1 : 0 }} />
+                <span className="wday-dots" aria-hidden="true">
+                  {dots.map((c) => (
+                    <i key={c} style={{ background: c }} />
+                  ))}
+                </span>
               </button>
             );
           })}
