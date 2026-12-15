@@ -133,13 +133,19 @@ export function WishSheet({
   async function remove() {
     if (!item || !(await confirm({ title: t("deleteWishConfirm"), action: t("delete") }))) return;
     setBusy(true);
+    // Photos first: once the wish is gone, only whoever uploaded a photo may delete it.
+    const photoError = await deletePhotos(item.photos ?? []);
+    if (photoError) {
+      setError(photoError);
+      setBusy(false);
+      return;
+    }
     const { error } = await supabase().from("wishlist_items").delete().eq("id", item.id);
     if (error) {
       setError(error.message);
       setBusy(false);
       return;
     }
-    await deletePhotos(item.photos ?? []);
     onClose();
   }
 
