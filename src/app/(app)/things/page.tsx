@@ -10,6 +10,7 @@ import { thingPic } from "@/lib/pics";
 import { WishSheet, type ForWhom } from "@/components/WishSheet";
 import { PurchaseSheet } from "@/components/PurchaseSheet";
 import type { WishItem } from "@/lib/types";
+import { usePhotoUrls } from "@/lib/wishPhotos";
 import { compareWishes, formatMoney, hostOf } from "@/lib/things";
 import { formatDayMonth } from "@/lib/dates";
 import { useLiveSync } from "@/lib/useLiveSync";
@@ -17,15 +18,25 @@ import { useLiveSync } from "@/lib/useLiveSync";
 const BOUGHT_PREVIEW = 5;
 const ALL = "all";
 
+/** The wish's own photo, or a drawing of it when there is none (or while it loads). */
+function WishPhoto({ url, children }: { url?: string; children: React.ReactNode }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (!url || broken === url) return children;
+  // eslint-disable-next-line @next/next/no-img-element -- private, short-lived link
+  return <img className="wish-photo" src={url} alt="" draggable={false} onError={() => setBroken(url)} />;
+}
+
 /** "Bought!" — offer to keep warranty, receipt and manual for the thing just bought. */
-function BoughtPrompt({ item, onTrack, onClose }: { item: WishItem; onTrack: () => void; onClose: () => void }) {
+function BoughtPrompt({ item, photo, onTrack, onClose }: { item: WishItem; photo?: string; onTrack: () => void; onClose: () => void }) {
   const { t } = useApp();
   const titleId = useId();
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet bought-prompt" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <span className="bought-ico" aria-hidden="true">
-          <Pic name={thingPic(item.title)} size={76} />
+          <WishPhoto url={photo}>
+            <Pic name={thingPic(item.title)} size={76} />
+          </WishPhoto>
         </span>
         <h2 id={titleId}>{t("boughtTitle")}</h2>
         <p className="muted">{t("boughtLead", { title: item.title })}</p>
@@ -88,6 +99,9 @@ export default function WishlistPage() {
   // Live sync with the other phone and the wall tablet.
   useLiveSync(hid, "wishlist", { wishlist_items: load });
 
+  const photoUrls = usePhotoUrls(items.flatMap((x) => x.photos?.slice(0, 1) ?? []));
+  const cover = (item: WishItem): string | undefined => photoUrls[item.photos?.[0] ?? ""];
+
   async function setStatus(item: WishItem, status: WishItem["status"], from?: Element | null) {
     const patch = status === "bought" ? { status, bought_at: new Date().toISOString(), bought_by: userId } : { status, bought_at: null, bought_by: null };
     setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, ...patch } : x)));
@@ -141,7 +155,9 @@ export default function WishlistPage() {
       <li key={item.id} className="wish-card">
         <button type="button" className="wish-main" onClick={() => setEditing(item)}>
           <span className="wish-pic">
-            <Pic name={thingPic(item.title)} size={84} />
+            <WishPhoto url={cover(item)}>
+              <Pic name={thingPic(item.title)} size={84} />
+            </WishPhoto>
             {item.priority === "high" && <span className="wish-soon">{t("wish_high")}</span>}
           </span>
           <span className="wish-title">{item.title}</span>
@@ -185,7 +201,9 @@ export default function WishlistPage() {
         <button type="button" className="check on" aria-label={t("markWanted", { title: item.title })} onClick={(e) => setStatus(item, "wanted", e.currentTarget)}>
           <Icon name="check" size={18} stroke={2.6} />
         </button>
-        <PicTile name={thingPic(item.title)} />
+        <WishPhoto url={cover(item)}>
+          <PicTile name={thingPic(item.title)} />
+        </WishPhoto>
         <button type="button" className="task-main" onClick={() => setEditing(item)}>
           <span className="task-title">{item.title}</span>
           <span className="task-facts">
@@ -299,6 +317,7 @@ export default function WishlistPage() {
       {prompt && (
         <BoughtPrompt
           item={prompt}
+          photo={cover(prompt)}
           onClose={() => setPrompt(null)}
           onTrack={() => {
             setTracking(prompt);

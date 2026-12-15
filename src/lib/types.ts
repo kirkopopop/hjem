@@ -161,6 +161,8 @@ export type WishItem = {
   status: WishStatus;
   bought_at: string | null;
   bought_by: string | null;
+  /** Storage paths of its photos; the first is the one shown on the card. */
+  photos: string[];
   purchase_id: string | null;
   created_by: string | null;
   created_at: string;
