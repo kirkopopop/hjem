@@ -1367,6 +1367,25 @@ a.ev.compact:hover { background: var(--ground-2); }
 .wish-pic { position: relative; height: 122px; display: flex; align-items: center; justify-content: center; background: var(--art-bg); }
 .wish-pic .pic { transition: transform var(--dur-3) var(--ease-out); }
 .wish-card:hover .wish-pic .pic { transform: scale(1.06); }
+.wish-photo { object-fit: cover; display: block; flex-shrink: 0; background: var(--art-bg); }
+.wish-pic .wish-photo { width: 100%; height: 100%; }
+.task.wish .wish-photo { width: 44px; height: 44px; border-radius: 12px; }
+.bought-ico .wish-photo { width: 100%; height: 100%; border-radius: inherit; }
+.photo-strip { display: flex; flex-wrap: wrap; gap: 10px; }
+.photo-tile, .photo-add { width: 92px; height: 92px; border-radius: var(--radius-md); background: var(--art-bg); }
+.photo-tile { position: relative; }
+.photo-tile a { display: block; height: 100%; border-radius: inherit; overflow: hidden; }
+.photo-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-drop {
+  position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-xs);
+}
+.photo-drop::after { content: ""; position: absolute; inset: -4px -4px -12px -12px; }
+.photo-add {
+  border: 1.5px dashed var(--line-strong); background: transparent; color: var(--accent); font-size: 13px; font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+.photo-add:hover { background: var(--art-bg); }
 .wish-soon { position: absolute; left: 8px; top: 8px; padding: 3px 9px; border-radius: 999px; background: var(--surface); color: var(--warm); font-size: 12px; font-weight: 600; }
 .wish-title { margin: 10px 12px 0; font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .wish-price { margin: 2px 12px 0; font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
