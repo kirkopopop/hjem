@@ -5,6 +5,8 @@ import { supabase } from "@/lib/supabase/client";
 import { useApp, type Member } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
 import { EmptyState, Skeleton } from "@/components/ui";
+import { Pic, PicTile } from "@/components/Pic";
+import { thingPic } from "@/lib/pics";
 import { WishSheet, type ForWhom } from "@/components/WishSheet";
 import { PurchaseSheet } from "@/components/PurchaseSheet";
 import type { WishItem } from "@/lib/types";
@@ -23,7 +25,7 @@ function BoughtPrompt({ item, onTrack, onClose }: { item: WishItem; onTrack: () 
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet bought-prompt" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <span className="bought-ico" aria-hidden="true">
-          <Icon name="gift" size={30} stroke={1.9} />
+          <Pic name={thingPic(item.title)} size={76} />
         </span>
         <h2 id={titleId}>{t("boughtTitle")}</h2>
         <p className="muted">{t("boughtLead", { title: item.title })}</p>
@@ -111,76 +113,87 @@ export default function WishlistPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- matches depends only on filter
     [items, filter]);
 
-  // When showing everyone, group by who it's for.
-  const groups = useMemo(() => {
-    if (filter !== ALL) return [{ key: filter, label: null as string | null, items: wanted }];
-    const out = people.map((m) => ({
-      key: m.user_id,
-      label: t("forPerson", { name: m.profile.display_name }),
-      items: wanted.filter((x) => x.for_user_id === m.user_id),
-    }));
-    out.push({ key: "", label: t("forHomeLong"), items: wanted.filter((x) => x.for_user_id === null || !people.some((m) => m.user_id === x.for_user_id)) });
-    return out.filter((g) => g.items.length);
-  }, [filter, wanted, people, t]);
-
   const total = useMemo(() => {
     const dkk = wanted.filter((x) => x.price_estimate != null && x.currency === "DKK");
     return dkk.length ? dkk.reduce((s, x) => s + (x.price_estimate ?? 0), 0) : null;
   }, [wanted]);
 
-  function row(item: WishItem) {
-    const done = item.status === "bought";
-    const by = member(item.bought_by);
+  /** Whose it is, drawn: a person's avatar, or the house. */
+  function forWhom(item: WishItem) {
+    const m = member(item.for_user_id);
+    return m ? (
+      <Avatar name={m.profile.display_name} color={m.profile.color} size={26} />
+    ) : (
+      <span className="for-home">
+        <Icon name="home" size={15} stroke={2} />
+      </span>
+    );
+  }
+  const ownerName = (item: WishItem) => {
+    const m = member(item.for_user_id);
+    return m ? t("forPerson", { name: m.profile.display_name }) : t("forHomeLong");
+  };
+  const lockTitle = (item: WishItem) => (item.for_user_id && item.for_user_id !== userId ? t("giftIdea") : t("visPrivate"));
+
+  /** Something wanted: its picture, what it costs, who it's for. */
+  function card(item: WishItem) {
     return (
-      <li key={item.id} className={`task wish${done ? " is-done" : ""}`}>
+      <li key={item.id} className="wish-card">
+        <button type="button" className="wish-main" onClick={() => setEditing(item)}>
+          <span className="wish-pic">
+            <Pic name={thingPic(item.title)} size={84} />
+            {item.priority === "high" && <span className="wish-soon">{t("wish_high")}</span>}
+          </span>
+          <span className="wish-title">{item.title}</span>
+          <span className="sr-only">{ownerName(item)}</span>
+          {(item.price_estimate != null || item.priority === "low") && (
+            <span className="wish-price">
+              {[item.price_estimate != null && `~${formatMoney(item.price_estimate, item.currency)}`, item.priority === "low" && t("wish_low")].filter(Boolean).join(" · ")}
+            </span>
+          )}
+        </button>
         <button
           type="button"
-          className={`check${done ? " on" : ""}`}
-          aria-label={done ? t("markWanted", { title: item.title }) : t("markBought", { title: item.title })}
-          onClick={(e) => setStatus(item, done ? "wanted" : "bought", e.currentTarget)}
-        >
-          {done && <Icon name="check" size={18} stroke={2.6} />}
+          className="check"
+          aria-label={t("markBought", { title: item.title })}
+          title={t("markBought", { title: item.title })}
+          onClick={(e) => setStatus(item, "bought", e.currentTarget)}
+        />
+        <span className="wish-marks">
+          {item.is_private && (
+            <span className="wish-lock" title={lockTitle(item)}>
+              <Icon name="lock" size={14} stroke={2.2} />
+              <span className="sr-only">{lockTitle(item)}</span>
+            </span>
+          )}
+          {item.url && (
+            <a className="wish-link" href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`${t("openLink")}: ${hostOf(item.url)}`}>
+              <Icon name="link" size={16} stroke={2} />
+            </a>
+          )}
+          {filter === ALL && forWhom(item)}
+        </span>
+      </li>
+    );
+  }
+
+  /** Something bought: one quiet line. */
+  function boughtRow(item: WishItem) {
+    const by = member(item.bought_by);
+    return (
+      <li key={item.id} className="task wish is-done">
+        <button type="button" className="check on" aria-label={t("markWanted", { title: item.title })} onClick={(e) => setStatus(item, "wanted", e.currentTarget)}>
+          <Icon name="check" size={18} stroke={2.6} />
         </button>
+        <PicTile name={thingPic(item.title)} />
         <button type="button" className="task-main" onClick={() => setEditing(item)}>
           <span className="task-title">{item.title}</span>
-          <span className="task-meta">
-            {filter === ALL && done && item.for_user_id && member(item.for_user_id) && (
-              <span className="who">{t("forPerson", { name: member(item.for_user_id)!.profile.display_name })}</span>
-            )}
-            {!done && item.priority === "high" && (
-              <span className="chip prio-high">
-                <Icon name="flag" size={12} stroke={2.2} />
-                {t("wish_high")}
-              </span>
-            )}
-            {!done && item.priority === "low" && <span className="chip prio-low">{t("wish_low")}</span>}
-            {item.price_estimate != null && <span className="chip">~{formatMoney(item.price_estimate, item.currency)}</span>}
-            {item.is_private && (
-              <span className="chip private-chip">
-                <Icon name="lock" size={12} stroke={2.2} />
-                {item.for_user_id && item.for_user_id !== userId ? t("giftIdea") : t("visPrivate")}
-              </span>
-            )}
-            {done && (
-              <span className="who">
-                {by && <Avatar name={by.profile.display_name} color={by.profile.color} size={18} />}
-                {item.bought_at ? formatDayMonth(item.bought_at.slice(0, 10), locale) : ""}
-              </span>
-            )}
-            {done && item.purchase_id && (
-              <span className="chip today">
-                <Icon name="shield" size={12} stroke={2.2} />
-                {t("tracked")}
-              </span>
-            )}
+          <span className="task-facts">
+            {by && <Avatar name={by.profile.display_name} color={by.profile.color} size={18} />}
+            {[item.bought_at && formatDayMonth(item.bought_at.slice(0, 10), locale), item.purchase_id && t("tracked")].filter(Boolean).join(" · ")}
           </span>
         </button>
-        {!done && item.url && (
-          <a className="icon-btn small wish-link" href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`${t("openLink")}: ${hostOf(item.url)}`}>
-            <Icon name="link" size={18} />
-          </a>
-        )}
-        {done && !item.purchase_id && (
+        {!item.purchase_id && (
           <button type="button" className="btn small soft" onClick={() => setTracking(item)}>
             {t("trackIt")}
           </button>
@@ -228,14 +241,10 @@ export default function WishlistPage() {
       )}
 
       {!loaded && (
-        <ul className="board-list" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="sk-card">
-              <Skeleton w={30} h={30} r={15} />
-              <span className="grow stack" style={{ gap: 8 }}>
-                <Skeleton h={15} w={`${80 - i * 15}%`} />
-                <Skeleton h={11} w="40%" />
-              </span>
+        <ul className="wish-grid" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <li key={i}>
+              <Skeleton h={190} r={18} />
             </li>
           ))}
         </ul>
@@ -243,30 +252,19 @@ export default function WishlistPage() {
 
       {loaded && !wanted.length && (
         <EmptyState
-          icon="gift"
+          pics={filter === "" ? ["sofa", "lamp", "plant"] : ["shoe", "gift", "book"]}
           title={filter === ALL ? t("emptyWishTitle") : t("emptyWishFilterTitle")}
           hint={filter === ALL ? t("emptyWishHint") : undefined}
-          action={
-            <button type="button" className="btn soft small" onClick={() => setEditing("new")}>
-              <Icon name="plus" size={16} stroke={2.2} />
-              {t("newWish")}
-            </button>
-          }
         />
       )}
 
-      {groups.map((g) => (
-        <section key={g.key || "home"} aria-label={g.label ?? undefined}>
-          {g.label && <h2 className="section-label">{g.label}</h2>}
-          <ul className="board-list">{g.items.map(row)}</ul>
-        </section>
-      ))}
+      {wanted.length > 0 && <ul className="wish-grid">{wanted.map(card)}</ul>}
 
       {bought.length > 0 && (
         <section aria-label={t("boughtRecently")}>
           <h2 className="section-label">{t("boughtRecently")}</h2>
           <ul className="board-list">
-            {boughtShown.map(row)}
+            {boughtShown.map(boughtRow)}
             {bought.length > BOUGHT_PREVIEW && (
               <li>
                 <button type="button" className="show-more" onClick={() => setShowAllBought((v) => !v)}>

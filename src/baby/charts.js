@@ -19,7 +19,7 @@ const W = host => Math.max(260, host.clientWidth || host.parentElement?.clientWi
 // Rows of 24h timelines. rows: [{label, bold, sleep:[{s,e,k,tip,onClick}], dots:[{t,r,cls,tip,onClick,shape}]}]
 export function actogram(host, rows, opts = {}) {
   const w = W(host); host.innerHTML = '';
-  const narrow = w < 520; const lw = opts.labelW ?? (narrow ? 52 : 74); const rh = opts.rowH || (narrow ? 15 : 17); const gap = 4; const top = 18;
+  const narrow = w < 520; const lw = opts.labelW ?? (narrow ? 64 : 74); const rh = opts.rowH || (narrow ? 15 : 17); const gap = 4; const top = 18;
   const startH = opts.startH ?? 0; const span = 24;
   const pw = w - lw - 6; const Hh = top + rows.length * (rh + gap) + 2;
   const svg = el('svg', { width: w, height: Hh, role: 'img', 'aria-label': opts.label || 'Daily timeline' }, host);

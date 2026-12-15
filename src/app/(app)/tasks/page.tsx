@@ -22,7 +22,9 @@ import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
 import { TaskSheet } from "@/components/TaskSheet";
 import { WhoPicker } from "@/components/WhoPicker";
-import { Skeleton } from "@/components/ui";
+import { ProgressRing, Skeleton } from "@/components/ui";
+import { PicTile } from "@/components/Pic";
+import { taskPic } from "@/lib/pics";
 import { daysFromToday, formatShortDate, startOfWeekISO } from "@/lib/dates";
 import type { Task, TaskStatus } from "@/lib/types";
 import { compareByPosition, repeatLabel } from "@/lib/tasks";
@@ -118,7 +120,7 @@ export default function TasksPage() {
       localStorage.setItem("hjem-drag-hint", "1");
     } catch {}
   };
-  // Whose tasks to show: null = everyone, "unclaimed", or a member's user id ("Mine" on phones).
+  // Whose tasks to show: null = everyone, "unclaimed", or a member's user id.
   const [who, setWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<Task | null | "new">(null);
   const [newStatus, setNewStatus] = useState<TaskStatus>("todo");
@@ -293,19 +295,43 @@ export default function TasksPage() {
     return out;
   }, [filtered]);
 
-  function dueChip(task: Task) {
+  // Each person's week as a ring: how much of it is done. Same rule as the filter above.
+  const week = useMemo(() => {
+    const tally = (list: Task[]) => {
+      const done = list.filter((x) => x.status === "done").length;
+      return { left: list.length - done, share: list.length ? done / list.length : 0 };
+    };
+    const of = (uid: string) => tally(tasks.filter((x) => (x.status === "done" ? (x.completed_by ?? x.assignee_id) : x.assignee_id) === uid));
+    return { all: tally(tasks), by: new Map(people.map((m) => [m.user_id, of(m.user_id)])), free: tasks.filter((x) => x.status !== "done" && !x.assignee_id).length };
+  }, [tasks, people]);
+
+  function whoButton(key: string | null, label: string, count: number, share: number, face: React.ReactNode) {
+    return (
+      <button key={key ?? "all"} type="button" className="who-tab" aria-pressed={who === key} onClick={() => setWho(key)}>
+        <span className="dial">
+          <ProgressRing value={loaded ? share : 0} size={56} stroke={4.5}>
+            {face}
+          </ProgressRing>
+        </span>
+        <span className="dial-name">{label}</span>
+        <span className="dial-when">{loaded ? t("nLeft", { n: count }) : "\u00a0"}</span>
+      </button>
+    );
+  }
+
+  function dueText(task: Task) {
     if (!task.due_date || task.status === "done") return null;
     const d = daysFromToday(task.due_date);
-    if (d < 0) return <span className="chip warn">{t("overdue")} · {formatShortDate(task.due_date, locale)}</span>;
-    if (d === 0) return <span className="chip today">{t("today")}</span>;
-    if (d === 1) return <span className="chip">{t("tomorrow")}</span>;
-    return <span className="chip">{formatShortDate(task.due_date, locale)}</span>;
+    if (d < 0) return <span className="due is-late">{t("overdue")} · {formatShortDate(task.due_date, locale)}</span>;
+    if (d === 0) return <span className="due is-today">{t("today")}</span>;
+    return <span className="due">{d === 1 ? t("tomorrow") : formatShortDate(task.due_date, locale)}</span>;
   }
 
   function cardBody(task: Task) {
     const unclaimed = task.status !== "done" && !task.assignee_id && !task.is_private;
     const who = member(task.status === "done" ? task.completed_by ?? task.assignee_id : task.assignee_id);
     const done = task.status === "done";
+    const pic = taskPic(task.title);
     return (
       <>
         <button
@@ -316,47 +342,50 @@ export default function TasksPage() {
         >
           {done && <Icon name="check" size={18} stroke={2.6} />}
         </button>
-        <button type="button" className="task-main" onClick={() => setEditing(task)}>
-          <span className="task-title">{task.title}</span>
-          <span className="task-meta">
-            {who ? (
-              <span className="who">
-                <Avatar name={who.profile.display_name} color={who.profile.color} size={20} />
-                {who.profile.display_name}
-              </span>
-            ) : (
-              <span className="chip unclaimed-chip">
-                <Icon name="star" size={12} stroke={2} />
-                {t("unclaimedHint")}
-              </span>
-            )}
-            {task.is_private && (
-              <span className="chip private-chip" title={t("privateTask")}>
-                <Icon name="lock" size={12} stroke={2.2} />
-                {t("privateTask")}
-              </span>
-            )}
-            {task.status !== "done" && task.priority === "high" && (
-              <span className="chip prio-high">
-                <Icon name="flag" size={12} stroke={2.2} />
-                {t("priority_high")}
-              </span>
-            )}
-            {task.status !== "done" && task.priority === "low" && <span className="chip prio-low">{t("priority_low")}</span>}
-            {dueChip(task)}
-            {task.repeat && (
-              <span className="chip">
-                <Icon name="repeat" size={12} stroke={2.2} />
-                {repeatLabel(task.repeat) || t("repeats")}
-              </span>
-            )}
-          </span>
-        </button>
-        {unclaimed && !isDevice && (
-          <button type="button" className="btn small soft claim-btn" onClick={() => patch(task, { assignee_id: userId })}>
-            {t("claim")}
+        <div className="task-body">
+          <button type="button" className="task-main" onClick={() => setEditing(task)}>
+            <span className="task-title">
+              {!done && task.priority === "high" && (
+                <span className="prio-flag" title={t("highPriority")}>
+                  <Icon name="flag" size={15} stroke={2.4} />
+                  <span className="sr-only">{t("highPriority")}</span>
+                </span>
+              )}
+              {task.title}
+            </span>
+            <span className="task-facts">
+              {dueText(task)}
+              {unclaimed && isDevice && <span>{t("unclaimedHint")}</span>}
+              {!done && task.priority === "low" && <span>{t("lowPriority")}</span>}
+              {task.repeat && (
+                <span className="fact-ico" title={repeatLabel(task.repeat) || t("repeats")}>
+                  <Icon name="repeat" size={14} stroke={2.2} />
+                  <span className="sr-only">{repeatLabel(task.repeat) || t("repeats")}</span>
+                </span>
+              )}
+              {task.is_private && (
+                <span className="fact-ico" title={t("privateTask")}>
+                  <Icon name="lock" size={14} stroke={2.2} />
+                  <span className="sr-only">{t("privateTask")}</span>
+                </span>
+              )}
+            </span>
           </button>
-        )}
+          {unclaimed && !isDevice && (
+            <button type="button" className="btn small soft claim-btn" onClick={() => patch(task, { assignee_id: userId })}>
+              {t("claim")}
+            </button>
+          )}
+        </div>
+        <span className="task-side">
+          {pic && <PicTile name={pic} size={52} />}
+          {who && (
+            <span className="task-who" title={who.profile.display_name}>
+              <Avatar name={who.profile.display_name} color={who.profile.color} size={pic ? 24 : 30} />
+              <span className="sr-only">{who.profile.display_name}</span>
+            </span>
+          )}
+        </span>
       </>
     );
   }
@@ -386,34 +415,14 @@ export default function TasksPage() {
     <div className="tasks-page">
       <div className="page-head">
         <h1 className="page-title">{t("tasks")}</h1>
-        {isDevice ? (
-          // Wall tablet: filter by any household member (plus unclaimed when it fits).
-          <div className="segmented" role="group" aria-label={t("assignee")} style={{ minWidth: 200 }}>
-            <button type="button" aria-pressed={!who} onClick={() => setWho(null)}>
-              {t("everyone")}
-            </button>
-            {people.map((m) => (
-              <button key={m.user_id} type="button" aria-pressed={who === m.user_id} onClick={() => setWho(m.user_id)}>
-                <Avatar name={m.profile.display_name} color={m.profile.color} size={20} />
-                {m.profile.display_name}
-              </button>
-            ))}
-            {people.length <= 2 && (
-              <button type="button" aria-pressed={who === "unclaimed"} onClick={() => setWho("unclaimed")}>
-                {t("unclaimed")}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="segmented" role="group" aria-label={t("assignee")} style={{ width: 200 }}>
-            <button type="button" aria-pressed={!who} onClick={() => setWho(null)}>
-              {t("everyone")}
-            </button>
-            <button type="button" aria-pressed={who === userId} onClick={() => setWho(userId)}>
-              {t("mine")}
-            </button>
-          </div>
-        )}
+      </div>
+      <div className="who-tabs" role="group" aria-label={t("assignee")}>
+        {whoButton(null, t("everyone"), week.all.left, week.all.share, <Icon name="people" size={24} stroke={1.9} />)}
+        {people.map((m) => {
+          const w = week.by.get(m.user_id)!;
+          return whoButton(m.user_id, m.profile.display_name, w.left, w.share, <Avatar name={m.profile.display_name} color={m.profile.color} size={38} />);
+        })}
+        {(week.free > 0 || who === "unclaimed") && whoButton("unclaimed", t("unclaimedHint"), week.free, 0, <Icon name="star" size={22} stroke={1.9} />)}
       </div>
       <p className="small muted board-hint" style={{ margin: "-4px 2px 12px" }} hidden={hintSeen && !(hasManualOrder && !isDevice)}>
         {!hintSeen && (

@@ -8,7 +8,9 @@ import { MealSheet } from "@/components/MealSheet";
 import { RecipeSheet } from "@/components/RecipeSheet";
 import { RecipeView } from "@/components/RecipeView";
 import { RecipeArt, RecipeMeta } from "@/components/RecipeBits";
-import { EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState, ProgressRing, Skeleton } from "@/components/ui";
+import { Pic, PicTile } from "@/components/Pic";
+import { groceryPic } from "@/lib/pics";
 import { buzz } from "@/lib/prefs";
 import { PLATE_KEYS, seedPlatesOnce, seedPlatesRecipes } from "@/lib/recipeSeed";
 import { daysFromToday, formatDayMonth, formatWeekday, intlLocale, isoWeekNumber, localISODate, weekDates } from "@/lib/dates";
@@ -23,7 +25,7 @@ type View = "plan" | "groceries" | "recipes";
 type Editing = { meal: Meal | null; date: string; slot: MealSlot; recipe?: Recipe | null };
 
 export default function MealsPage() {
-  const { t, locale, userId, household, member, notify, fail, celebrate } = useApp();
+  const { t, locale, userId, household, member, members, notify, fail, celebrate } = useApp();
   const [view, setView] = useState<View>("plan");
   const [recipesLoaded, setRecipesLoaded] = useState(false);
   const [itemsLoaded, setItemsLoaded] = useState(false);
@@ -175,31 +177,55 @@ export default function MealsPage() {
     return (["dinner", "lunch", "breakfast"] as MealSlot[]).find((s) => !mealAt(date, s)) ?? "dinner";
   }
 
+  const eaters = members.filter((x) => x.role !== "device").length;
+  const cookedButton = (m: Meal) => (
+    <button
+      type="button"
+      className={`check small${m.cooked ? " on" : ""}`}
+      aria-label={t("markCooked", { title: m.title })}
+      aria-pressed={m.cooked}
+      onClick={(e) => toggleCooked(m, e.currentTarget)}
+    >
+      {m.cooked && <Icon name="check" size={14} stroke={2.8} />}
+    </button>
+  );
+  const art = (m: Meal) => <RecipeArt recipe={m.recipe_id ? recipeById.get(m.recipe_id) : null} title={m.title} />;
+  /** "Dinner", with the portions only when they differ from one each. */
+  const slotLine = (m: Meal, slot: boolean) =>
+    [slot && t(m.slot), m.portions !== eaters && t("portionsShort", { n: m.portions })].filter(Boolean).join(" · ");
+
   function renderMeal(m: Meal, firstInSlot: boolean) {
     const cook = member(m.cook_id);
-    const past = daysFromToday(m.date) <= 0;
+    const line = slotLine(m, firstInSlot);
     return (
-      <div key={m.id} className={`meal-row${m.slot === "dinner" ? " is-dinner" : ""}${firstInSlot ? "" : " is-more"}`}>
-        {past && (
-          <button
-            type="button"
-            className={`check small${m.cooked ? " on" : ""}`}
-            aria-label={t("markCooked", { title: m.title })}
-            aria-pressed={m.cooked}
-            onClick={(e) => toggleCooked(m, e.currentTarget)}
-          >
-            {m.cooked && <Icon name="check" size={14} stroke={2.8} />}
-          </button>
-        )}
-        <span className="meal-thumb">
-          <RecipeArt recipe={m.recipe_id ? recipeById.get(m.recipe_id) : null} title={m.title} />
-        </span>
+      <div key={m.id} className={`meal-row${m.slot === "dinner" ? " is-dinner" : ""}`}>
+        <span className="meal-thumb">{art(m)}</span>
         <button type="button" className="meal-main" onClick={() => setEditing({ meal: m, date: m.date, slot: m.slot })}>
-          {firstInSlot && <span className="meal-slot">{t(m.slot)}</span>}
           <span className="meal-title">{m.title}</span>
-          <span className="meal-portions">{t("portionsShort", { n: m.portions })}</span>
+          {line && <span className="meal-slot">{line}</span>}
         </button>
         {cook && <Avatar name={cook.profile.display_name} color={cook.profile.color} size={26} />}
+        {daysFromToday(m.date) < 0 && cookedButton(m)}
+      </div>
+    );
+  }
+
+  /** Today's meals are shown large: the dish itself, who cooks it, and a tick when it's made. */
+  function renderToday(m: Meal) {
+    const cook = member(m.cook_id);
+    return (
+      <div key={m.id} className={`today-meal${m.cooked ? " is-cooked" : ""}`}>
+        <button type="button" className="today-meal-main" onClick={() => setEditing({ meal: m, date: m.date, slot: m.slot })}>
+          <span className="today-meal-pic">{art(m)}</span>
+          <span className="meal-title">{m.title}</span>
+          <span className="meal-slot">{slotLine(m, true)}</span>
+        </button>
+        {cook && (
+          <span className="today-meal-cook">
+            <Avatar name={cook.profile.display_name} color={cook.profile.color} size={28} />
+          </span>
+        )}
+        {cookedButton(m)}
       </div>
     );
   }
@@ -211,15 +237,13 @@ export default function MealsPage() {
     <div className="meals-page">
       <div className="page-head">
         <div>
+          <h1 className="page-title">{t("meals")}</h1>
           {/* The week only matters to the plan; the grocery list and recipes aren't tied to one. */}
-          {view !== "groceries" && (
-            <span className="eyebrow" aria-live="polite">
-              {view === "recipes"
-                ? `${t("recipes")} · ${recipes.length}`
-                : `${offset === 0 ? t("thisWeek") : t("weekLabel", { n: isoWeekNumber(days[0]) })} · ${formatDayMonth(days[0], locale)} – ${formatDayMonth(days[6], locale)}`}
+          {view === "plan" && (
+            <span className="page-sub" aria-live="polite">
+              {offset === 0 ? t("thisWeek") : t("weekLabel", { n: isoWeekNumber(days[0]) })} · {formatDayMonth(days[0], locale)} – {formatDayMonth(days[6], locale)}
             </span>
           )}
-          <h1 className="page-title">{t("meals")}</h1>
         </div>
         {view === "plan" && (
           <div className="row" style={{ gap: 6 }}>
@@ -260,14 +284,17 @@ export default function MealsPage() {
               // Days gone by with nothing on them shrink to one line, so today is near the top.
               const past = daysFromToday(date) < 0;
               const empty = groups.every((g) => g.length === 0);
-              const open = SLOTS.filter((_, i) => groups[i].length === 0);
               return (
                 <li key={date} className={`day-card${today ? " is-today" : ""}${past ? " is-past" : ""}${past && empty ? " is-empty" : ""}`}>
                   <div className="day-head">
                     <span className="day-name">{formatWeekday(date, locale)}</span>
                     <span className="day-date">{today ? t("today") : formatDayMonth(date, locale)}</span>
                     <span className="grow" />
-                    {dayKcal(date) != null && <span className="day-kcal">{t("dayKcal", { n: fmtN(dayKcal(date)!) })}</span>}
+                    {dayKcal(date) != null && (
+                      <span className="day-kcal" title={t("dayKcal", { n: fmtN(dayKcal(date)!) })}>
+                        {t("kcalShort", { n: fmtN(dayKcal(date)!) })}
+                      </span>
+                    )}
                     {/* Always one quiet way to add another meal (a second breakfast, a past day); the sheet picks the slot. */}
                     <button
                       type="button"
@@ -278,41 +305,36 @@ export default function MealsPage() {
                       <Icon name="plus" size={16} stroke={2.2} />
                     </button>
                   </div>
-                  {groups.map((list) => list.map((m, i) => renderMeal(m, i === 0)))}
-                  {/* Today and ahead: a labelled button only for the meals still to plan. */}
-                  {!past && open.length > 0 && (
-                    <div className="plan-add" role="group" aria-label={t("planMeals")}>
-                      {open.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          className="plan-empty"
-                          aria-label={t("addSlotOn", { slot: t(s), day: formatWeekday(date, locale) })}
-                          onClick={() => setEditing({ meal: null, date, slot: s })}
-                        >
-                          <Icon name="plus" size={14} stroke={2.4} />
-                          {t(s)}
-                        </button>
-                      ))}
-                    </div>
+                  {today && !empty ? (
+                    <div className="today-meals">{groups.flat().map(renderToday)}</div>
+                  ) : (
+                    groups.map((list) => list.map((m, i) => renderMeal(m, i === 0)))
+                  )}
+                  {/* Dinner is the meal worth a reminder; the "+" above adds anything else. */}
+                  {!past && groups[2].length === 0 && (
+                    <button
+                      type="button"
+                      className="plan-empty"
+                      aria-label={t("addSlotOn", { slot: t("dinner"), day: formatWeekday(date, locale) })}
+                      onClick={() => setEditing({ meal: null, date, slot: "dinner" })}
+                    >
+                      <PicTile name="dinner" size={34} />
+                      {t("planDinner")}
+                    </button>
                   )}
                 </li>
               );
             })}
             {/* Eighth cell: fills the gap next to Sunday with the week's summary. */}
             <li className="week-card" aria-labelledby="week-card-h">
+              <span className="dial" aria-hidden="true">
+                <ProgressRing value={dinnerDays / 7} size={58} stroke={6}>
+                  <b className="week-card-count">{dinnerDays}</b>
+                </ProgressRing>
+              </span>
               <div className="week-card-text">
-                <span className="mini-label" style={{ margin: 0 }}>{t("weekAtAGlance")}</span>
-                <h2 id="week-card-h" className="week-card-num">
-                  {t("weekSummary", { planned: meals.length })}
-                </h2>
-                <span className="week-card-meta">
-                  {t("dinnersPlanned", { n: dinnerDays })}
-                  {weekAvg != null && <> · {t("weekKcal", { n: fmtN(weekAvg) })}</>}
-                </span>
-                <span className="bar" aria-hidden="true">
-                  <span style={{ width: `${(dinnerDays / 7) * 100}%` }} />
-                </span>
+                <h2 id="week-card-h" className="week-card-num">{t("dinnersPlanned", { n: dinnerDays })}</h2>
+                {weekAvg != null && <span className="week-card-meta">{t("weekKcal", { n: fmtN(weekAvg) })}</span>}
               </div>
               <button type="button" className="btn" onClick={updateGroceries} disabled={syncing}>
                 <Icon name="cart" size={18} />
@@ -478,10 +500,10 @@ function Recipes({
         </ul>
       )}
       {loaded && recipes.length === 0 && (
-        <EmptyState icon="pan" title={t("emptyRecipesTitle")} hint={t("noRecipes")} />
+        <EmptyState pics={["salad", "pan", "soup"]} title={t("emptyRecipesTitle")} hint={t("noRecipes")} />
       )}
       {recipes.length > 0 && list.length === 0 && (
-        <EmptyState icon="sparkle" title={t("emptyMatchTitle")} hint={t("noRecipeMatch")} />
+        <EmptyState pics={["pan"]} title={t("emptyMatchTitle")} hint={t("noRecipeMatch")} />
       )}
       <ul className="recipe-grid stagger" key={filter}>
         {list.map((r) => (
@@ -509,6 +531,8 @@ function Recipes({
   );
 }
 
+const GROCERY_VIEW_KEY = "hjem-grocery-view";
+
 function Groceries({
   items,
   loaded,
@@ -526,6 +550,20 @@ function Groceries({
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<GroceryCategory | null>(null);
   const [local, setLocal] = useState<Record<string, boolean>>({});
+  // Pictures (like a shop shelf) or a plain list with aisles and what each item is for; each device keeps its own.
+  const [asList, setAsList] = useState(false);
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read a device preference after mount
+      setAsList(localStorage.getItem(GROCERY_VIEW_KEY) === "list");
+    } catch {}
+  }, []);
+  function switchView() {
+    setAsList(!asList);
+    try {
+      localStorage.setItem(GROCERY_VIEW_KEY, asList ? "pics" : "list");
+    } catch {}
+  }
   const parsed = useMemo(() => parseIngredient(name), [name]);
   const category = picked ?? guessCategory(parsed.name || name);
 
@@ -612,23 +650,64 @@ function Groceries({
       .filter((i) => i.category === c)
       .sort((a, b) => Number(isChecked(a)) - Number(isChecked(b)) || a.name.localeCompare(b.name)),
   })).filter((g) => g.list.length);
-  const anyChecked = items.some(isChecked);
+  // The pictures follow the aisles too, so walking the shop takes you down the page.
+  const inOrder = groups.flatMap((g) => g.list);
+  const left = inOrder.filter((i) => !isChecked(i));
+  const ticked = inOrder.filter(isChecked);
+
+  const tile = (i: GroceryItem) => {
+    const amount = fmtQty(i.qty, i.unit, locale, unitLabel);
+    const done = isChecked(i);
+    return (
+      <li key={i.id}>
+        <button type="button" className={`g-tile${done ? " is-done" : ""}`} aria-pressed={done} onClick={() => toggle(i)}>
+          <Pic name={groceryPic(i.name, i.category)} size={60} />
+          <span className="g-name">{i.name}</span>
+          {amount && <span className="g-qty">{amount}</span>}
+          {done && (
+            <span className="g-tick" aria-hidden="true">
+              <Icon name="check" size={13} stroke={3} />
+            </span>
+          )}
+        </button>
+      </li>
+    );
+  };
+
+  const basketHead = ticked.length > 0 && (
+    <div className="basket-head">
+      <h2 className="section-label">{t("inBasket", { n: ticked.length })}</h2>
+      <button type="button" className="btn small ghost" onClick={clearChecked}>
+        {t("clearChecked")}
+      </button>
+    </div>
+  );
 
   return (
     <>
-      <form className="card stack" onSubmit={add} style={{ padding: 14 }}>
+      <form className="g-add" onSubmit={add}>
         <div className="row">
-          <input
-            className="input grow"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("addItem")}
-            aria-label={t("addItem")}
-            maxLength={120}
-          />
-          <button type="submit" className="btn" disabled={!name.trim()} aria-label={t("add")}>
-            <Icon name="plus" size={20} stroke={2.2} />
-          </button>
+          <div className="g-input grow">
+            <Pic name={name.trim() ? groceryPic(parsed.name || name, category) : "basket"} size={34} />
+            <input
+              className="input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t("addItem")}
+              aria-label={t("addItem")}
+              maxLength={120}
+              enterKeyHint="done"
+            />
+          </div>
+          {name.trim() ? (
+            <button type="submit" className="btn g-submit" aria-label={t("add")}>
+              <Icon name="plus" size={20} stroke={2.2} />
+            </button>
+          ) : (
+            <button type="button" className="icon-btn round" aria-label={asList ? t("showPictures") : t("showList")} title={asList ? t("showPictures") : t("showList")} onClick={switchView}>
+              <Icon name={asList ? "grid" : "list"} size={20} stroke={2} />
+            </button>
+          )}
         </div>
         {name.trim() && (
           <div className="row small" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -651,51 +730,63 @@ function Groceries({
         )}
       </form>
 
-      {loaded && groups.length === 0 && <EmptyState icon="cart" title={t("emptyGroceriesTitle")} hint={t("emptyGroceries")} />}
+      {loaded && groups.length === 0 && <EmptyState pics={["bread", "milk", "apple"]} title={t("emptyGroceriesTitle")} hint={t("emptyGroceries")} />}
       {!loaded && (
-        <div className="card stack" style={{ marginTop: 14, padding: 14 }} aria-label={t("loading")}>
-          {[70, 55, 80, 45].map((w, i) => (
-            <div key={i} className="row">
-              <Skeleton w={24} h={24} r={8} />
-              <Skeleton w={`${w}%`} h={14} />
-            </div>
+        <ul className="g-grid" aria-label={t("loading")}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <li key={i}>
+              <Skeleton h={118} r={18} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      {groups.map((g) => (
-        <section key={g.c}>
-          <h2 className="section-label">{label(g.c)}</h2>
-          <ul className="card grocery-list">
-            {g.list.map((i) => {
-              const done = isChecked(i);
-              const amount = fmtQty(i.qty, i.unit, locale, unitLabel);
-              return (
-                <li key={i.id} className={`grocery${done ? " is-done" : ""}`}>
-                  <label className="grocery-label">
-                    <input type="checkbox" checked={done} onChange={() => toggle(i)} />
-                    <span className="grow">
-                      <span className="grocery-name">
-                        {i.name}
-                        {amount && <span className="grocery-qty"> · {amount}</span>}
-                      </span>
-                      {i.note && <span className="grocery-from">{i.note}</span>}
-                    </span>
-                  </label>
-                  <button type="button" className="icon-btn small" aria-label={t("removeItem", { name: i.name })} onClick={() => removeItem(i)}>
-                    <Icon name="close" size={16} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+      {!asList && (
+        <>
+          {left.length > 0 && <ul className="g-grid">{left.map(tile)}</ul>}
+          {loaded && left.length === 0 && ticked.length > 0 && <EmptyState compact pics={["basket"]} title={t("basketFull")} />}
+          {basketHead}
+          {ticked.length > 0 && <ul className="g-grid is-basket">{ticked.map(tile)}</ul>}
+        </>
+      )}
 
-      {anyChecked && (
-        <button type="button" className="btn secondary block" style={{ marginTop: 16 }} onClick={clearChecked}>
-          {t("clearChecked")}
-        </button>
+      {asList && (
+        <>
+          {groups.map((g) => (
+            <section key={g.c}>
+              <h2 className="section-label">{label(g.c)}</h2>
+              <ul className="card grocery-list">
+                {g.list.map((i) => {
+                  const done = isChecked(i);
+                  const amount = fmtQty(i.qty, i.unit, locale, unitLabel);
+                  return (
+                    <li key={i.id} className={`grocery${done ? " is-done" : ""}`}>
+                      <label className="grocery-label">
+                        <input type="checkbox" checked={done} onChange={() => toggle(i)} />
+                        <PicTile name={groceryPic(i.name, i.category)} size={38} />
+                        <span className="grow">
+                          <span className="grocery-name">
+                            {i.name}
+                            {amount && <span className="grocery-qty"> · {amount}</span>}
+                          </span>
+                          {i.note && <span className="grocery-from">{i.note}</span>}
+                        </span>
+                      </label>
+                      <button type="button" className="icon-btn small" aria-label={t("removeItem", { name: i.name })} onClick={() => removeItem(i)}>
+                        <Icon name="close" size={16} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {ticked.length > 0 && (
+            <button type="button" className="btn secondary block" style={{ marginTop: 16 }} onClick={clearChecked}>
+              {t("clearChecked")}
+            </button>
+          )}
+        </>
       )}
     </>
   );

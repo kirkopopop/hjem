@@ -2,7 +2,7 @@
 import { esc, dayKey, keyAdd, fromKey, addDays, hhmm } from '../util.js';
 import { events, state } from '../store.js';
 import { model, rhythm } from '../analytics.js';
-import { entryRow, dayLabel, rhythmStrip } from '../ui.js';
+import { entryRow, dayLabel, pic, rhythmStrip } from '../ui.js';
 import { editEvent } from '../sheets.js';
 import { actogram } from '../charts.js';
 import { dayRows } from './today.js';
@@ -10,6 +10,7 @@ import { dayRows } from './today.js';
 // Multi-select filters: none selected = everything. "Other" catches kinds that are no longer logged
 // from the quick buttons (nappies, vitamin D, medicine, milestones, baths, walks, notes).
 const FILTERS = [['sleep', 'Sleep'], ['feed', 'Milk'], ['solids', 'Food'], ['growth', 'Growth'], ['other', 'Other']];
+const FILTER_PIC = { sleep: 'moon', feed: 'bottle', solids: 'porridge', growth: 'scale', other: 'star' };
 const MAIN = new Set(['sleep', 'bottle', 'nursing', 'pump', 'solids', 'growth']);
 const match1 = (f, e) => f === 'feed' ? (e.kind === 'bottle' || e.kind === 'nursing' || e.kind === 'pump') : f === 'other' ? !MAIN.has(e.kind) : e.kind === f;
 const ui = { filters: new Set(), days: 7, end: null };
@@ -32,19 +33,22 @@ export function render(root) {
   const first = ev[0] ? dayKey(ev[0]._s) : endKey;
   const blocks = keys.map(k => {
     const list = byDay.get(k).slice().reverse(); const d = m.days.get(k); const n0 = m.nights.get(k); const n = n0?.segs.length ? n0 : null;
+    // The day at a glance: each total beside its picture, read out in words.
+    const bit = (p, text, said) => `<span>${pic(p, 20)}<span aria-hidden="true">${esc(text)}</span><span class="sr">${esc(said)}</span></span>`;
     const bits = [];
-    if (d?.sleepLogged || n) bits.push(`${((d?.napH || 0)).toFixed(1)} h naps`);
-    if (n) bits.push(`night from ${hhmm(n.bed)}`);
-    if (d?.ml) bits.push(`${Math.round(d.ml)} ml`);
-    if (d?.solids.length) bits.push(`${d.solids.length} meal${d.solids.length > 1 ? 's' : ''}`);
-    return `<div class="daylabel"><span>${esc(dayLabel(k))}</span><span class="faint">${esc(bits.join(' · '))}</span></div>
+    if (d?.ml) bits.push(bit('bottle', `${Math.round(d.ml)} ml`, `${Math.round(d.ml)} ml of milk`));
+    if (d?.solids.length) bits.push(bit('porridge', String(d.solids.length), `${d.solids.length} meal${d.solids.length > 1 ? 's' : ''}`));
+    if (d?.napH) bits.push(bit('nap', `${d.napH.toFixed(1)} h`, `${d.napH.toFixed(1)} hours of naps`));
+    if (n) bits.push(bit('moon', hhmm(n.bed), `night from ${hhmm(n.bed)}`));
+    return `<div class="daylabel"><span>${esc(dayLabel(k))}</span><span class="daybits">${bits.join('')}</span></div>
       <div class="panel" style="padding:2px 12px">${list.length ? `<div class="entries">${list.map(entryRow).join('')}</div>` : `<p class="empty">Nothing logged${ui.filters.size ? ' for this filter' : ''}.</p>`}</div>`;
   }).join('');
   root.innerHTML = `
-    <section style="margin-top:0"><div class="sec-head"><div class="row"><label class="small muted" for="h-date">Jump to</label><input type="date" id="h-date" value="${endKey}" max="${dayKey(new Date())}" min="${first}" style="width:auto"></div></div>
-      <div class="chips" role="group" aria-label="Filter (pick one or more)"><button class="chip-btn" data-f="all" aria-pressed="${!ui.filters.size}">All</button>${FILTERS.map(([k, l]) => `<button class="chip-btn" data-f="${k}" aria-pressed="${ui.filters.has(k)}">${l}</button>`).join('')}</div>
+    <section class="h-tools">
+      <div class="chips" role="group" aria-label="Filter (pick one or more)"><button class="chip-btn" data-f="all" aria-pressed="${!ui.filters.size}">All</button>${FILTERS.map(([k, l]) => `<button class="chip-btn" data-f="${k}" aria-pressed="${ui.filters.has(k)}">${pic(FILTER_PIC[k], 22)}${l}</button>`).join('')}</div>
+      <input type="date" id="h-date" aria-label="Jump to a day" value="${endKey}" max="${dayKey(new Date())}" min="${first}">
     </section>
-    <section><div class="panel"><h3>Two weeks, hour by hour</h3><div class="sub">Ending ${esc(dayLabel(endKey).toLowerCase() === 'today' ? 'today' : dayLabel(endKey))}. Tap a block to edit it.</div>${rhythmStrip(rhythm(m, endKey))}<div class="chart" id="h-acto"></div>
+    <section style="margin-top:12px"><div class="panel"><h3>Two weeks, hour by hour</h3>${ui.end ? `<div class="sub">Ending ${esc(dayLabel(endKey))}</div>` : ''}${rhythmStrip(rhythm(m, endKey))}<div class="chart" id="h-acto"></div>
       <div class="legend">${legend()}</div></div></section>
     <section style="gap:0">${blocks}
       <div class="row" style="justify-content:center;margin-top:16px">${keys[keys.length - 1] > first ? `<button class="btn secondary" data-more>Show 7 earlier days</button>` : `<p class="faint small">Start of the log</p>`}${ui.end ? `<button class="btn ghost" data-today>Back to today</button>` : ''}</div>

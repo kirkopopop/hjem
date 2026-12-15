@@ -1,54 +1,61 @@
 // Today: live status, quick log, today's totals, timeline and entries.
-import { esc, hhmm, dur, dayKey, addDays, hourOf } from '../util.js';
+import { esc, hhmm, dur, dayKey, fromKey, addDays, hourOf, ageMonths } from '../util.js';
 import { events, state } from '../store.js';
-import { model, current, predictNext, rhythm } from '../analytics.js';
-import { ICON, KCOLOR } from '../icons.js';
-import { entryRow, rhythmStrip } from '../ui.js';
+import { model, current, predictNext, rhythm, milkBand } from '../analytics.js';
+import { ICON } from '../icons.js';
+import { entryRow, eventPics, kindPic, pic, rhythmStrip, ring } from '../ui.js';
+import { sky } from '../../lib/daylight.ts';
 import { openFor, editEvent, startSleep, stopSleep, sleepSheet } from '../sheets.js';
 import { actogram } from '../charts.js';
 
 const ago = d => d ? dur(Date.now() - d) + ' ago' : '–';
 const TILES = [['sleep', 'Sleep'], ['bottle', 'Bottle'], ['solids', 'Meal'], ['growth', 'Growth']];
 
+// The same hills and sky as Home's banner: the sun or moon is where it really is now.
+function heroScene(now) {
+  const { day, t } = sky(now); const x = 282 + 34 * t, y = 66 - 30 * Math.sin(Math.PI * t);
+  const stars = [[232, 18, 1], [262, 92, 1.2], [276, 24, 1], [328, 72, 1.3], [312, 106, 1]];
+  return `<svg class="hero-scene${day ? '' : ' is-night'}" viewBox="0 0 343 200" aria-hidden="true">
+    ${day ? '' : `<g fill="var(--hero-ink)" opacity=".7">${stars.map(([a, b, s]) => `<circle cx="${a}" cy="${b}" r="${s}"/>`).join('')}</g>`}
+    <g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="26" class="scene-glow"/>${day ? '<circle r="11" fill="var(--peach)"/>' : '<path d="M3.5-10.5A11 11 0 1 0 10.5 3.5 8.7 8.7 0 0 1 3.5-10.5z" fill="var(--hero-ink)"/>'}</g>
+    <path class="scene-far" d="M20 200C100 186 140 126 206 132s84 22 137-4v72z"/><path class="scene-near" d="M0 200c80-6 120-46 190-44s100 8 153-4v48z"/></svg>`;
+}
+
 export function render(root) {
   const ev = events(); const m = model(ev, state.version, state.baby); const now = new Date();
   const cur = current(m, ev, now); const nx = predictNext(m, cur, now);
   const tk = dayKey(now);
-  // hero
-  let hero;
-  if (cur.running) {
-    const r = cur.running;
-    hero = `<div class="hero asleep"><div class="state"><div><div class="eyebrow">${r.subtype === 'night' ? 'Night sleep' : 'Napping'}</div><div class="big">${dur(now - r._s)}<small>since ${hhmm(r._s)}</small></div></div>
-      <button class="btn big light" data-act="stop">${ICON.stop}Woke up</button></div>
-      <p class="hint">Tap “Woke up” when he wakes. Edit the start time from the entry below if it was earlier.</p></div>`;
-  } else {
-    const since = cur.lastSleep?._e;
-    let hint = 'Start a sleep when he goes down.';
-    if (nx) {
-      const late = now > nx.at;
-      hint = nx.what === 'Bedtime'
-        ? `Bedtime is usually about ${dur(nx.windowH * 3600e3)} after the last nap, around <b class="num">${hhmm(nx.at)}</b>${late ? ' (past that now)' : ''}.`
-        : `${nx.what} usually comes after about ${dur(nx.windowH * 3600e3)} awake, around <b class="num">${hhmm(nx.at)}</b>${late ? ' (past that now)' : ''}.`;
-    }
-    hero = `<div class="hero"><div class="state"><div><div class="eyebrow">Awake</div><div class="big">${since ? dur(now - since) : '–'}<small>${since ? `since ${hhmm(since)}` : ''}</small></div></div>
-      <button class="btn big light" data-act="start">${ICON.sleep}Start sleep</button></div>
-      <p class="hint">${hint}</p></div>`;
-  }
+  // hero: a ring of how far through his usual stretch awake he is (full while he sleeps), like the card on Home
+  const r = cur.running; const from = r ? r._s : cur.lastSleep?._e;
+  const tired = nx && nx.windowH > 0 ? nx.awake / nx.windowH : 0;
+  const late = nx && now > nx.at;
+  const doing = r ? (r.subtype === 'night' ? 'Asleep' : 'Napping') : 'Awake';
+  const hero = `<div class="hero${r ? ' asleep' : ''}">${heroScene(now)}
+    <div class="state">${ring(r ? 1 : tired, 92, 7, `<span class="hero-ic">${r ? ICON.sleep : ICON.vitd}</span>`, late ? 'var(--peach)' : 'var(--hero-glow)')}
+      <div><div class="big">${from ? dur(now - from) : '–'}</div>
+        <div class="hero-sub">${doing}${from ? ` since ${hhmm(from)}` : ''}</div>
+        ${!r && nx ? `<div class="hero-next">${nx.what} ${late ? 'was due' : 'around'} <b class="num">${hhmm(nx.at)}</b></div>` : ''}</div></div>
+    ${r ? `<button class="btn big light" data-act="stop">Woke up</button>` : `<button class="btn big light" data-act="start">${ICON.sleep}Start sleep</button>`}</div>`;
   const lb = cur.lastBottle, ls = cur.lastSolid;
+  const fact = (p, label, when, more) => `<div>${pic(p, 42)}<span><span class="l">${label}</span><span class="v">${when}</span><span class="x">${more}</span></span></div>`;
   const since = `<div class="since">
-    <div><span class="l">Last bottle</span><span class="v">${lb ? hhmm(lb._s) : '–'}</span><span class="x">${lb ? `${ago(lb._s)}${lb.amount ? ` · ${Math.round(lb.amount)} ml` : ''}` : 'none yet'}</span></div>
-    <div><span class="l">Last meal</span><span class="v">${ls ? hhmm(ls._s) : '–'}</span><span class="x">${ls ? esc(`${ago(ls._s)} · ${ls.foods.slice(0, 2).join(', ')}`) : 'none yet'}</span></div>
+    ${fact('bottle', 'Last bottle', lb ? ago(lb._s) : 'None yet', lb ? `${hhmm(lb._s)}${lb.amount ? ` · ${Math.round(lb.amount)} ml` : ''}` : '')}
+    ${fact(ls ? eventPics(ls)[0] : 'porridge', 'Last meal', ls ? ago(ls._s) : 'None yet', ls ? esc([hhmm(ls._s), ls.foods.slice(0, 2).join(', ')].filter(Boolean).join(' · ')) : '')}
   </div>`;
-  const quick = `<div class="quick">${TILES.map(([k, l]) => `<button class="qbtn" data-log="${k}" style="--k:${KCOLOR[k]}"><span class="ic">${ICON[k]}</span>${l}</button>`).join('')}</div>`;
-  // totals: last night (ending today) + today
+  const quick = `<div class="quick">${TILES.map(([k, l]) => `<button class="qbtn" data-log="${k}">${pic(k === 'sleep' ? 'moon' : kindPic(k), 46)}${l}</button>`).join('')}</div>`;
+  // totals: last night (ending today) + today, each as a ring that is full at what is usual for the age
   const ln0 = m.nights.get(dayKey(addDays(now, -1))); const lastNight = ln0?.segs.length ? ln0 : null;
   const td = m.days.get(tk);
-  const runNap = cur.running && cur.running.subtype !== 'night' ? (now - cur.running._s) / 3600e3 : 0;
+  const runNap = r && r.subtype !== 'night' ? (now - r._s) / 3600e3 : 0;
+  const napH = (td?.napH || 0) + runNap, naps = (td?.naps.length || 0) + (runNap ? 1 : 0), meals = td?.solids.length || 0;
+  const ageM = ageMonths(fromKey(state.baby.birth_date), now); const milk = milkBand(ageM);
+  const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const total = (p, color, share, value, label, sub) => `<div>${ring(share, 62, 5, pic(p, 36), color)}<b class="num">${value}</b><span class="l">${label}</span><span class="x">${sub}</span></div>`;
   const totals = `<div class="totals">
-    <div><span class="l">Last night</span><span class="v">${lastNight ? `${lastNight.tot.toFixed(1)} h` : '–'}</span><span class="small muted">${lastNight ? `${hhmm(lastNight.bed)}–${hhmm(lastNight.wake)}${lastNight.wakes ? ` · woke ${lastNight.wakes}×` : ' · straight through'}` : ''}</span></div>
-    <div><span class="l">Naps today</span><span class="v">${td || runNap ? `${((td?.napH || 0) + runNap).toFixed(1)} h` : '–'}</span><span class="small muted">${(td?.naps.length || 0) + (runNap ? 1 : 0)} nap${((td?.naps.length || 0) + (runNap ? 1 : 0)) === 1 ? '' : 's'}</span></div>
-    <div><span class="l">Milk today</span><span class="v">${td?.ml ? `${Math.round(td.ml)} ml` : '–'}</span><span class="small muted">${td?.bottles || 0} bottle${td?.bottles === 1 ? '' : 's'}</span></div>
-    <div><span class="l">Meals today</span><span class="v">${td?.solids.length || 0}</span><span class="small muted">${(td?.solids.length || 0) === 1 ? 'meal' : 'meals'}</span></div>
+    ${total('moon', 'var(--night)', (lastNight?.tot || 0) / 10, lastNight ? `${lastNight.tot.toFixed(1)} h` : '–', 'Last night', lastNight ? (lastNight.wakes ? `woke ${lastNight.wakes}×` : 'unbroken') : '')}
+    ${total('nap', 'var(--nap)', napH / (ageM < 12 ? 2.5 : 2), napH ? `${napH.toFixed(1)} h` : '–', 'Naps', many(naps, 'nap'))}
+    ${total('bottle', 'var(--bottle)', milk ? (td?.ml || 0) / milk[0] : 0, td?.ml ? `${Math.round(td.ml)} ml` : '–', 'Milk', many(td?.bottles || 0, 'bottle'))}
+    ${total('porridge', 'var(--solid)', meals / (ageM >= 8.5 ? 3 : 2), String(meals), meals === 1 ? 'Meal' : 'Meals', '')}
   </div>`;
   // entries for today (incl. the night that ended today)
   const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -56,12 +63,13 @@ export function render(root) {
   root.innerHTML = `
     ${hero}
     <section style="margin-top:12px">${since}</section>
-    <section><div class="sec-head"><h2>Log</h2></div>${quick}</section>
-    <section><div class="sec-head"><h2>Today so far</h2><p>${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>${totals}
+    <section style="margin-top:12px" aria-label="Log">${quick}</section>
+    <section><div class="sec-head"><h2>Today so far</h2><p>${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+      <div class="panel">${totals}<p class="note">A full ring is what’s usual at this age.</p></div>
       <div class="panel">${rhythmStrip(rhythm(m, tk))}<div class="chart" id="t-acto"></div>
       <div class="legend"><span><i class="sw" style="background:var(--night)"></i>Night</span><span><i class="sw" style="background:var(--nap)"></i>Nap</span><span><i class="sw dot" style="background:var(--bottle)"></i>Bottle</span><span><i class="sw dia" style="background:var(--solid)"></i>Meal</span></div></div>
     </section>
-    <section><div class="sec-head"><h2>Entries</h2><p>Tap one to edit</p></div>
+    <section><div class="sec-head"><h2>Entries</h2></div>
       <div class="panel" style="padding:4px 12px">${list.length ? `<div class="entries">${list.map(entryRow).join('')}</div>` : `<p class="empty">Nothing logged yet today. Use the buttons above.</p>`}</div></section>`;
   root.querySelector('[data-act="start"]')?.addEventListener('click', startSleep);
   root.querySelector('[data-act="stop"]')?.addEventListener('click', () => stopSleep(cur.running));

@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { Icon } from "./Icon";
+import { Pic } from "./Pic";
 import { buzz } from "@/lib/prefs";
 
 /** Accessible on/off toggle. */
@@ -58,13 +59,14 @@ export function SettingRow({
 }
 
 export function EmptyState({
-  icon,
+  pics,
   title,
   hint,
   action,
   compact = false,
 }: {
-  icon: string;
+  /** One to three drawings of what belongs here. */
+  pics: string[];
   title: string;
   hint?: string;
   action?: React.ReactNode;
@@ -72,8 +74,10 @@ export function EmptyState({
 }) {
   return (
     <div className={`empty-state${compact ? " compact" : ""}`}>
-      <span className="empty-ico" aria-hidden="true">
-        <Icon name={icon} size={compact ? 22 : 28} stroke={1.8} />
+      <span className="empty-pics" aria-hidden="true">
+        {pics.map((p) => (
+          <Pic key={p} name={p} size={compact ? 44 : 60} />
+        ))}
       </span>
       <span className="empty-title">{title}</span>
       {hint && <span className="empty-hint">{hint}</span>}

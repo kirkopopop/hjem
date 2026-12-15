@@ -88,7 +88,7 @@ export function CalendarSettings() {
           </button>
         )}
       </div>
-      <p className="lead" style={{ margin: 0 }}>{accounts.length ? t("calendarsLead") : t("connectCalendarLead")}</p>
+      {!accounts.length && <p className="lead" style={{ margin: 0 }}>{t("connectCalendarLead")}</p>}
 
       {accounts.map((a) => {
         const owner = member(a.user_id);

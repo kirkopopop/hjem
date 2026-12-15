@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
-import { EmptyState, SkeletonRows } from "@/components/ui";
+import { EmptyState, ProgressRing, SkeletonRows } from "@/components/ui";
+import { Pic } from "@/components/Pic";
+import { thingPic } from "@/lib/pics";
 import { PurchaseSheet } from "@/components/PurchaseSheet";
 import type { Purchase, PurchaseCategory } from "@/lib/types";
 import { useLiveSync } from "@/lib/useLiveSync";
-import { CATEGORIES, categoryIcon, formatLongDate, formatMoney, formatMonthYear, timeLeft, warrantyState } from "@/lib/things";
+import { CATEGORIES, formatLongDate, formatMoney, formatMonthYear, timeLeft, warrantyLeft, warrantyState } from "@/lib/things";
 
 type Sort = "recent" | "warranty";
 
@@ -85,82 +87,73 @@ export default function PurchasesPage() {
     return out;
   }, [items, query, category, sort, endingOnly]);
 
-  function warrantyChip(p: Purchase) {
+  /** The thing inside a ring of the warranty it has left: gold near the end, empty once it's over. */
+  function dial(p: Purchase) {
+    const w = warrantyState(p);
+    return (
+      <span className={`dial${w.state === "soon" ? " is-due" : w.state === "ok" ? "" : " is-off"}`} aria-hidden="true">
+        <ProgressRing value={warrantyLeft(p)} size={64} stroke={4.5}>
+          <Pic name={thingPic(p.name, p.category)} size={42} />
+        </ProgressRing>
+      </span>
+    );
+  }
+  function warrantyLine(p: Purchase) {
     const w = warrantyState(p);
     if (w.state === "none") return null;
-    if (w.state === "expired")
-      return <span className="chip w-expired">{t("wExpired", { date: formatMonthYear(p.warranty_until!) })}</span>;
-    if (w.state === "soon")
-      return (
-        <span className="chip w-soon" title={formatLongDate(p.warranty_until!)}>
-          <Icon name="shield" size={12} stroke={2.2} />
-          {w.days === 0 ? t("wEndsToday") : t("wEnds", { n: w.days })}
-        </span>
-      );
+    const text =
+      w.state === "expired"
+        ? t("warrantyEnded", { date: formatMonthYear(p.warranty_until!) })
+        : w.days === 0
+          ? t("warrantyEndsToday")
+          : t("warrantyLeft", { time: timeLeft(w.days) });
     return (
-      <span className="chip w-ok" title={formatLongDate(p.warranty_until!)}>
-        <Icon name="shield" size={12} stroke={2.2} />
-        {timeLeft(w.days)}
+      <span className={`w-line is-${w.state}`} title={formatLongDate(p.warranty_until!)}>
+        {text}
       </span>
     );
   }
 
   return (
     <>
-      <div className="stat-row">
-        <div className="stat-tile">
-          <span className="stat-label">{t("statTracked")}</span>
-          <span className="stat-value">
-            {loaded ? (total != null ? t("statValue", { n: items.length, sum: formatMoney(total, "DKK") }) : items.length) : "–"}
-          </span>
-        </div>
-        <button
-          type="button"
-          className={`stat-tile${ending.length ? " is-warn" : ""}`}
-          aria-pressed={endingOnly}
-          disabled={!ending.length && !endingOnly}
-          onClick={() => setEndingOnly((v) => !v)}
-        >
-          <span className="stat-label">{t("statEnding")}</span>
-          <span className="stat-value">{ending.length ? t("statEndingValue", { n: ending.length }) : t("statEndingNone")}</span>
-        </button>
-      </div>
+      {loaded && items.length > 0 && (
+        <p className="small muted wish-summary">
+          {total != null ? t("purchaseTotal", { n: items.length, sum: formatMoney(total, "DKK") }) : t("purchaseCount", { n: items.length })}
+        </p>
+      )}
 
       {items.length > 0 && (
         <div className="purchase-tools">
-          <label className="search-field">
-            <Icon name="search" size={18} />
-            <input
-              className="input"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("searchPurchases")}
-              aria-label={t("searchPurchases")}
-            />
-          </label>
           <div className="row">
-            <select
-              className="select grow"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as PurchaseCategory | "")}
-              aria-label={t("purchaseCategory")}
-            >
-              <option value="">{t("allCategories")}</option>
-              {CATEGORIES.filter((c) => items.some((p) => p.category === c.key)).map((c) => (
-                <option key={c.key} value={c.key}>
-                  {t(`cat_${c.key}`)}
-                </option>
-              ))}
+            <label className="search-field grow">
+              <Icon name="search" size={18} />
+              <input
+                className="input"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("searchPurchases")}
+                aria-label={t("searchPurchases")}
+              />
+            </label>
+            <select className="select sort-select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t("sortBy")}>
+              <option value="recent">{t("sortRecent")}</option>
+              <option value="warranty">{t("sortWarranty")}</option>
             </select>
-            <div className="segmented sort-seg" role="group" aria-label="Sort">
-              <button type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>
-                {t("sortRecent")}
+          </div>
+          <div className="chips-row pic-chips" role="group" aria-label={t("purchaseCategory")}>
+            {(ending.length > 0 || endingOnly) && (
+              <button type="button" className="cal-chip is-warn" aria-pressed={endingOnly} onClick={() => setEndingOnly((v) => !v)}>
+                <Icon name="shield" size={17} stroke={2} />
+                {t("endingSoon", { n: ending.length })}
               </button>
-              <button type="button" aria-pressed={sort === "warranty"} onClick={() => setSort("warranty")}>
-                {t("sortWarranty")}
+            )}
+            {CATEGORIES.filter((c) => items.some((p) => p.category === c.key)).map((c) => (
+              <button key={c.key} type="button" className="cal-chip" aria-pressed={category === c.key} onClick={() => setCategory(category === c.key ? "" : c.key)}>
+                <Pic name={thingPic("", c.key)} size={24} />
+                {t(`cat_${c.key}`)}
               </button>
-            </div>
+            ))}
           </div>
         </div>
       )}
@@ -169,19 +162,13 @@ export default function PurchasesPage() {
 
       {loaded && !items.length && (
         <EmptyState
-          icon="shield"
+          pics={["vacuum", "tv", "sofa"]}
           title={t("emptyPurchasesTitle")}
           hint={t("emptyPurchasesHint")}
-          action={
-            <button type="button" className="btn soft small" onClick={() => setEditing("new")}>
-              <Icon name="plus" size={16} stroke={2.2} />
-              {t("newPurchase")}
-            </button>
-          }
         />
       )}
 
-      {loaded && items.length > 0 && !shown.length && <EmptyState compact icon="search" title={t("emptyPurchasesMatch")} />}
+      {loaded && items.length > 0 && !shown.length && <EmptyState compact pics={["box"]} title={t("emptyPurchasesMatch")} />}
 
       <ul className="board-list purchase-list">
         {shown.map((p) => {
@@ -192,31 +179,30 @@ export default function PurchasesPage() {
           return (
             <li key={p.id}>
               <button type="button" className="purchase" onClick={() => setEditing(p)}>
-                <span className={`purchase-ico cat-${p.category}`} aria-hidden="true">
-                  <Icon name={categoryIcon(p.category)} size={22} />
-                </span>
+                {dial(p)}
                 <span className="purchase-main">
                   <span className="purchase-title">{p.name}</span>
                   {sub && <span className="purchase-sub">{sub}</span>}
-                  <span className="task-meta">
-                    {warrantyChip(p)}
-                    {p.purchased_on && <span className="chip">{formatMonthYear(p.purchased_on)}</span>}
-                    {p.price != null && <span className="chip">{formatMoney(p.price, p.currency)}</span>}
+                  {warrantyLine(p)}
+                </span>
+                <span className="purchase-side">
+                  {p.price != null && <span className="purchase-price">{formatMoney(p.price, p.currency)}</span>}
+                  <span className="purchase-marks">
                     {hasManual && (
-                      <span className="chip icon-chip" title={t("fileKind_manual")}>
-                        <Icon name="book" size={13} stroke={2} />
+                      <span title={t("fileKind_manual")}>
+                        <Icon name="book" size={16} stroke={2} />
                         <span className="sr-only">{t("fileKind_manual")}</span>
                       </span>
                     )}
                     {hasReceipt && (
-                      <span className="chip icon-chip" title={t("fileKind_receipt")}>
-                        <Icon name="receipt" size={13} stroke={2} />
+                      <span title={t("fileKind_receipt")}>
+                        <Icon name="receipt" size={16} stroke={2} />
                         <span className="sr-only">{t("fileKind_receipt")}</span>
                       </span>
                     )}
+                    {owner && <Avatar name={owner.profile.display_name} color={owner.profile.color} size={24} />}
                   </span>
                 </span>
-                {owner && <Avatar name={owner.profile.display_name} color={owner.profile.color} size={26} />}
               </button>
             </li>
           );

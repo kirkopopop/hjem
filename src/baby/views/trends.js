@@ -5,9 +5,10 @@ import { model, stats, lastWindow, series, scorecard, foods, allergens, textures
 import { actogram, lineChart, barChart, clockChart, growthChart } from '../charts.js';
 import { dayRows } from './today.js';
 import { editEvent } from '../sheets.js';
-import { describe } from '../ui.js';
-import { ICON } from '../icons.js';
+import { describe, gauge, pic } from '../ui.js';
+import { foodPic } from '../../lib/pics.ts';
 
+const ALLERGEN_PIC = { egg: 'eggs', peanut: 'nuts', dairy: 'yoghurt', wheat: 'bread', fish: 'fish', sesame: 'bun', treenut: 'nuts', soy: 'beans' };
 const ui = { range: 28, tab: 'overview' };
 const pctTxt = p => p < 1 ? 'below 1st' : p > 99 ? 'above 99th' : ordinal(p);
 const RANGES = [[14, '2 weeks'], [28, '4 weeks'], [91, '3 months'], [0, 'All']];
@@ -33,7 +34,7 @@ export function render(root) {
       <div class="row" style="justify-content:space-between">
         <div class="seg" role="group" aria-label="Section">${TABS.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${ui.tab === k}">${l}</button>`).join('')}</div>
         <div class="seg" role="group" aria-label="Range">${RANGES.map(([k, l]) => `<button data-range="${k}" aria-pressed="${ui.range === k}">${l}</button>`).join('')}</div>
-      </div><p class="note">${esc(fmtDate(fromKey(from)))} – ${esc(fmtDate(fromKey(to)))}, complete days</p></section>`;
+      </div><p class="note">${esc(fmtDate(fromKey(from)))} – ${esc(fmtDate(fromKey(to)))}${ui.tab === 'overview' ? ', with changes from the period before' : ''}</p></section>`;
   let body = '';
   if (ui.tab === 'overview') body = overview(m, st, prev);
   if (ui.tab === 'sleep') body = sleepTab(m, st, prev);
@@ -47,29 +48,25 @@ export function render(root) {
 }
 
 // ---------------- overview ----------------
-function kpiTile(label, val, unit, d, chip) { return `<div class="kpi"><div class="label">${esc(label)}</div><div class="val">${val}<small>${esc(unit)}</small></div><div class="delta">${esc(d || '')}</div>${chip ? `<div><span class="chip ${chip[0]}">${esc(chip[1])}</span></div>` : ''}</div>`; }
+function kpiTile(label, val, unit, d) { return `<div class="kpi"><div class="label">${esc(label)}</div><div class="val">${val}<small>${esc(unit)}</small></div><div class="delta">${esc(d || '')}</div></div>`; }
 function overview(m, st, prev) {
   const sc = scorecard(m, st);
-  const tiles = [
-    kpiTile('Night sleep', fmt1(st.nightH), 'h', delta(st.nightH, prev.nightH, ' h')),
-    kpiTile('Slept through', st.through == null ? '–' : Math.round(st.through), '%', delta(st.through, prev.through, ' pts', 0)),
-    kpiTile('Bedtime', hToHHMM(st.bedH), '', hDelta(st.bedH, prev.bedH)),
-    kpiTile('Wake-up', hToHHMM(st.wakeH), '', hDelta(st.wakeH, prev.wakeH)),
-    kpiTile('Naps', fmt1(st.naps), `/day · ${fmt1(st.napH)} h`, delta(st.napH, prev.napH, ' h')),
-    kpiTile('Last nap ends', hToHHMM(st.lastNapH), '', hDelta(st.lastNapH, prev.lastNapH)),
-    kpiTile('Milk', st.ml == null ? '–' : Math.round(st.ml), 'ml/day', delta(st.ml, prev.ml, ' ml', 0)),
-    kpiTile('Solid meals', fmt1(st.solids), '/day', delta(st.solids, prev.solids, '')),
-    kpiTile('Night feeds', fmt1(st.nightFeeds), '/night', delta(st.nightFeeds, prev.nightFeeds, '')),
-  ];
-  const groups = ['Sleep', 'Feeding'];
+  // What changed against the period before, shown on the row it belongs to.
+  const change = {
+    'Bedtime': hDelta(st.bedH, prev.bedH), 'Last nap ends': hDelta(st.lastNapH, prev.lastNapH), 'Night sleep': delta(st.nightH, prev.nightH, ' h'),
+    'Nights slept through': delta(st.through, prev.through, ' pts', 0), 'Naps': delta(st.napH, prev.napH, ' h'), 'Milk per day': delta(st.ml, prev.ml, ' ml', 0),
+    'Solid meals': delta(st.solids, prev.solids, ''), 'Awake before bed': delta(st.gapH, prev.gapH, ' h'), 'Total sleep per 24 h': delta(st.totalH, prev.totalH, ' h'),
+  };
+  // The line under the date range says what these compare with, so each row doesn't have to.
+  const brief = s => s.replace(/ (vs previous|than before|as before)$/, '');
+  const row = r => `<div class="item"><b>${esc(r.label)}</b><span class="now num">${esc(r.now)}</span>${r.g ? gauge(r.g, r.status) : ''}<span class="aim">Target ${esc(r.target)}${change[r.label] ? ` · ${esc(brief(change[r.label]))}` : ''}</span><span class="${r.status === 'good' ? 'sr' : `verdict is-${r.status}`}">${esc(r.txt)}</span></div>`;
+  const group = (title, p, extra = '') => `<div class="panel score"><h3>${pic(p, 30)}${title}</h3>${sc.rows.filter(r => r.group === title).map(row).join('')}${extra}</div>`;
+  const plain = (label, now, was) => `<div class="item"><b>${label}</b><span class="now num">${now}</span><span class="aim">${esc(brief(was || ''))}</span></div>`;
   const t = sc.t;
   return `
-    <section><div class="kpis">${tiles.join('')}</div><p class="note">Averages and medians over the selected days, compared with the period just before.</p></section>
-    <section><div class="sec-head"><h2>Targets</h2><p>Based on ${t.napsBasis} nap${t.napsBasis === 1 ? '' : 's'} a day. Change them in Settings.</p></div>
-      <div class="panel score">
-      ${groups.map(g => `<div class="grp eyebrow">${g}</div>` + sc.rows.filter(r => r.group === g).map(r => `<div class="item"><b>${esc(r.label)}</b><span class="vals">${esc(r.now)} <span>· target</span> ${esc(r.target)}</span><span class="chip ${r.status}">${esc(r.txt)}</span></div>`).join('')).join('')}
-      </div></section>
-    <section><div class="panel"><h3>Three weeks, hour by hour</h3><div class="sub">Newest day on top. Tap a block or dot to edit it.</div><div class="chart" id="c-acto"></div>
+    <section><div class="sec-head"><h2>Targets</h2><p>For ${t.napsBasis} nap${t.napsBasis === 1 ? '' : 's'} a day. Change them in Settings.</p></div>
+      <div class="grid2">${group('Sleep', 'moon', plain('Wake-up', hToHHMM(st.wakeH), hDelta(st.wakeH, prev.wakeH)))}${group('Feeding', 'bottle', plain('Night feeds', `${fmt1(st.nightFeeds)}/night`, delta(st.nightFeeds, prev.nightFeeds, '')))}</div></section>
+    <section><div class="panel"><h3>Three weeks, hour by hour</h3><div class="sub">Newest day on top</div><div class="chart" id="c-acto"></div>
       <div class="legend"><span><i class="sw" style="background:var(--night)"></i>Night</span><span><i class="sw" style="background:var(--nap)"></i>Nap</span><span><i class="sw dot" style="background:var(--bottle)"></i>Bottle (size = ml)</span><span><i class="sw dia" style="background:var(--solid)"></i>Meal</span></div></div></section>`;
 }
 
@@ -119,9 +116,9 @@ function feedingTab(m, st, prev, from, to) {
         ${T.n ? `<div class="chart" id="c-tex"></div>` : `<p class="empty">From 8 months, guidance moves to mashed and lumpy food plus soft finger foods.</p>`}</div>
     </div>
     <section><div class="sec-head"><h2>Allergens</h2><p>Danish guidance: introduce them and keep them in the diet.</p></div>
-      <div class="allergens">${A.map(a => `<div class="allergen ${a.n ? '' : 'missing'}"><b>${esc(a.name)}</b><span>${a.n ? `${a.n}× · last ${esc(fmtDate(a.last))}${a.reaction ? ' · reaction noted' : ''}` : 'Not tried yet'}</span><span class="chip ${!a.n ? 'bad' : a.recent ? 'good' : 'warn'}">${!a.n ? 'Introduce' : a.recent ? 'In rotation' : 'Offer again'}</span><span class="faint" style="font-size:12px">${esc(a.tip)}</span></div>`).join('')}</div></section>
-    <section><div class="sec-head"><h2>Foods tried</h2><p>In the order they first appeared; the number is how many meals included it.</p></div>
-      <div class="panel"><div class="foods">${F.map(f => `<span class="food" title="First: ${esc(fmtDate(f.first))}">${esc(f.food)}<span class="n">${f.n}</span></span>`).join('') || '<p class="empty">No meals logged yet.</p>'}</div></div></section>`;
+      <div class="allergens">${A.map(a => `<div class="allergen ${a.n ? '' : 'missing'}">${pic(ALLERGEN_PIC[a.key] || 'pan', 46)}<b>${esc(a.name)}</b><span class="verdict is-${!a.n ? 'bad' : a.recent ? 'good' : 'warn'}">${!a.n ? 'Not tried yet' : a.recent ? 'In rotation' : 'Offer again'}</span><span>${a.n ? `${a.n}× · last ${esc(fmtDate(a.last))}${a.reaction ? ' · reaction noted' : ''}` : ''}</span>${a.recent ? '' : `<span>${esc(a.tip)}</span>`}</div>`).join('')}</div></section>
+    <section><div class="sec-head"><h2>Foods tried</h2><p>With how many meals had each one</p></div>
+      <div class="panel"><div class="foods">${F.map(f => `<span class="food" title="First: ${esc(fmtDate(f.first))}">${pic(foodPic(f.food), 44)}<b>${esc(f.food)}</b><span class="n">${f.n}×</span></span>`).join('') || '<p class="empty">No meals logged yet.</p>'}</div></div></section>`;
 }
 
 // ---------------- growth ----------------
@@ -135,7 +132,7 @@ function growthTab(m) {
     <section><div class="sec-head"><h2>Measurements</h2></div><div class="panel tbl-wrap"><table><thead><tr><th>Date</th><th>Measure</th><th>Value</th><th>Percentile</th></tr></thead><tbody>
       ${rows.map(r => `<tr data-id="${esc(r.e.id)}" style="cursor:pointer"><td>${esc(fmtDate(r.d))}</td><td>${esc(describe(r.e).title.split(' ')[0])}</td><td class="mono">${r.v} ${esc(r.e.unit || '')}</td><td class="mono">${pctTxt(r.p)}${r.home ? ' <span class="faint">home</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Nothing yet</td></tr>'}
     </tbody></table>${allRows.length > rows.length ? `<div class="row" style="justify-content:center;margin-top:10px"><button class="btn" data-allmeas>Show all ${allRows.length}</button></div>` : ''}</div></section>
-    <section><div class="sec-head"><h2>Milestones</h2></div><div class="panel">${ms.length ? `<div class="entries">${ms.map(e => `<button class="entry" data-id="${esc(e.id)}"><span class="t">${esc(fmtDate(e._s))}</span><span class="ic" style="--k:var(--mile)">${ICON.milestone}</span><span class="txt"><b>${esc(e.detail?.label || 'Milestone')}</b>${e.note ? `<div class="s">${esc(e.note)}</div>` : ''}</span><span class="by">${Math.floor(ageMonths(fromKey(m.baby.birth_date), e._s))} mo</span></button>`).join('')}</div>` : '<p class="empty">Log first tooth, crawling, first word and so on from the Today screen.</p>'}</div></section>`;
+    <section><div class="sec-head"><h2>Milestones</h2></div><div class="panel">${ms.length ? `<div class="entries">${ms.map(e => `<button class="entry" data-id="${esc(e.id)}"><span class="t">${esc(fmtDate(e._s))}</span><span class="pics">${pic('star', 34)}</span><span class="txt"><b>${esc(e.detail?.label || 'Milestone')}</b>${e.note ? `<div class="s">${esc(e.note)}</div>` : ''}</span><span class="by">${Math.floor(ageMonths(fromKey(m.baby.birth_date), e._s))} mo</span></button>`).join('')}</div>` : '<p class="empty">Log first tooth, crawling, first word and so on from the Today screen.</p>'}</div></section>`;
 }
 
 // ---------------- charts ----------------

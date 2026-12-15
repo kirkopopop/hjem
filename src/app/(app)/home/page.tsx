@@ -252,7 +252,7 @@ export default function HomePage() {
           )}
           {!showTasks && !showAgenda && (
             <section className="card home-card">
-              <EmptyState compact icon="sparkle" title={t("allClearTitle")} hint={t("homeClear")} />
+              <EmptyState compact pics={["plant"]} title={t("allClearTitle")} hint={t("homeClear")} />
             </section>
           )}
         </div>

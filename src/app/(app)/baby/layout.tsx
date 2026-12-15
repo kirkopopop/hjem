@@ -22,7 +22,7 @@ export default function BabyLayout({ children }: { children: React.ReactNode }) 
       <div className="page-head baby-head">
         <div>
           <h1 className="page-title">{baby?.name ?? t("navBaby")}</h1>
-          {baby && <span className="eyebrow">{ageText(fromKey(baby.birth_date))}</span>}
+          {baby && <span className="page-sub">{ageText(fromKey(baby.birth_date))}</span>}
         </div>
         <div className="segmented baby-tabs" role="group" aria-label={t("babySections")}>
           {TABS.map((tab) => (
