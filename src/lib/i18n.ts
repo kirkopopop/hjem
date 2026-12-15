@@ -30,9 +30,6 @@ const en = {
   join: "Join",
   signOut: "Sign out",
   // baby card and section
-  babyAsleep: "Asleep",
-  babyNapping: "Napping",
-  babyAwake: "Awake",
   babyWokeUp: "Woke up",
   babyStartSleep: "Start sleep",
   babyWokeAt: "{name} woke up at {time}",
@@ -542,8 +539,11 @@ const en = {
   inTime: "in {time}",
   happeningNow: "Now",
   babyLastMeal: "Last meal",
+  babyIsAsleep: "{name} is asleep",
+  babyIsNapping: "{name} is napping",
+  babyIsAwake: "{name} is awake",
+  babyAround: "around {time}",
   ago: "{time} ago",
-  babyUsually: "{what} usually around {time}",
   homeClear: "Nothing more today or tomorrow.",
 
   b_wish_granted: "Wish granted",

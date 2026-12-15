@@ -52,33 +52,43 @@ export function BabyCard() {
 
   return (
     <section className={`card home-card baby-card${r ? " is-asleep" : ""}`} aria-labelledby="h-baby">
-      <Link href="/baby" className="baby-card-state">
-        <span className={`dial${!r && tired >= 1 ? " is-due" : ""}`} aria-hidden="true">
-          <ProgressRing value={r ? 1 : tired} size={76} stroke={6.5}>
-            <Icon name={r ? "moon" : "sun"} size={30} />
-          </ProgressRing>
-        </span>
-        <span className="baby-card-text">
-          <h2 id="h-baby">{baby.name}</h2>
-          <span className="baby-card-now">
-            {t(r ? (r.subtype === "night" ? "babyAsleep" : "babyNapping") : "babyAwake")}
-            {since ? ` ${dur(now.getTime() - since.getTime())}` : ""}
+      <div className="baby-card-top">
+        <Link href="/baby" className="baby-card-state">
+          <span className={`dial${!r && tired >= 1 ? " is-due" : ""}`} aria-hidden="true">
+            <ProgressRing value={r ? 1 : tired} size={56} stroke={5}>
+              <Icon name={r ? "moon" : "sun"} size={24} />
+            </ProgressRing>
           </span>
-          {!r && next && <span className="small muted">{t("babyUsually", { what: next.what, time: hhmm(next.at) })}</span>}
-        </span>
-      </Link>
-      <button type="button" className={`btn small baby-card-toggle${r ? " soft" : ""}`} onClick={toggle}>
-        <Icon name={r ? "sun" : "moon"} size={16} />
-        {t(r ? "babyWokeUp" : "babyStartSleep")}
-      </button>
-      {meal && (
-        <span className="baby-card-meal">
-          <Icon name="meals" size={20} />
-          <span>
-            <span className="small muted">{t("babyLastMeal")}</span>
-            <b>{t("ago", { time: dur(now.getTime() - meal._s.getTime()) })}</b>
+          <span className="baby-card-text">
+            <h2 id="h-baby">{t(r ? (r.subtype === "night" ? "babyIsAsleep" : "babyIsNapping") : "babyIsAwake", { name: baby.name })}</h2>
+            {since && <span className="baby-card-now">{dur(now.getTime() - since.getTime())}</span>}
           </span>
-        </span>
+        </Link>
+        <button type="button" className={`btn small${r ? " soft" : ""}`} onClick={toggle}>
+          {t(r ? "babyWokeUp" : "babyStartSleep")}
+        </button>
+      </div>
+      {(meal || (!r && next)) && (
+        <div className="baby-card-facts">
+          {meal && (
+            <span>
+              <Icon name="meals" size={20} />
+              <span>
+                <span className="small muted">{t("babyLastMeal")}</span>
+                <b>{t("ago", { time: dur(now.getTime() - meal._s.getTime()) })}</b>
+              </span>
+            </span>
+          )}
+          {!r && next && (
+            <span>
+              <Icon name="moon" size={20} />
+              <span>
+                <span className="small muted">{next.what}</span>
+                <b>{t("babyAround", { time: hhmm(next.at) })}</b>
+              </span>
+            </span>
+          )}
+        </div>
       )}
     </section>
   );
