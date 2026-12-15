@@ -177,6 +177,31 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M5 15V5a2 2 0 0 1 2-2h10" />
     </>
   ),
+  // Devices with a cleaning schedule
+  drop: <path d="M12 3.5c3.5 4 5.6 6.9 5.6 10.1a5.6 5.6 0 0 1-11.2 0c0-3.2 2.1-6.1 5.6-10.1zM9.4 14a2.7 2.7 0 0 0 2.4 2.6" />,
+  paw: (
+    <>
+      <circle cx="6.6" cy="11" r="1.7" />
+      <circle cx="10" cy="6.6" r="1.8" />
+      <circle cx="14" cy="6.6" r="1.8" />
+      <circle cx="17.4" cy="11" r="1.7" />
+      <path d="M12 12c2.3 0 4.6 2.5 4.6 4.9a2.4 2.4 0 0 1-2.5 2.5c-.9 0-1.3-.4-2.1-.4s-1.2.4-2.1.4a2.4 2.4 0 0 1-2.5-2.5C7.4 14.5 9.7 12 12 12z" />
+    </>
+  ),
+  vacuum: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="13.5" r="2.4" />
+      <path d="M4.3 8.5h15.4" />
+    </>
+  ),
+  fan: (
+    <>
+      <path d="M12 11c-2.5-2-3-7 0-7.5s4 4 0 7.5z" />
+      <path d="M12 11c-2.5-2-3-7 0-7.5s4 4 0 7.5z" transform="rotate(120 12 12)" />
+      <path d="M12 11c-2.5-2-3-7 0-7.5s4 4 0 7.5z" transform="rotate(240 12 12)" />
+    </>
+  ),
   // Things: wishlist and purchases
   gift: (
     <>

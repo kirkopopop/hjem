@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useApp } from "./AppProvider";
 import { Icon } from "./Icon";
+import { ProgressRing } from "./ui";
 import { useBaby } from "@/baby/useBaby";
 import { addEvent, deleteEvent, events, updateEvent } from "@/baby/store";
 import { current, model, predictNext } from "@/baby/analytics";
@@ -14,7 +15,7 @@ const nightNow = (d: Date) => {
   return h >= 18.5 || h < 5.5 ? "night" : "nap";
 };
 
-/** Home card: is the baby asleep or awake, what's next, and one tap to start or stop a sleep. */
+/** Home card: asleep or awake and for how long, time since the last meal, and one tap to start or stop a sleep. */
 export function BabyCard() {
   const st = useBaby();
   const { t, notify } = useApp();
@@ -30,6 +31,9 @@ export function BabyCard() {
   const cur = current(m, ev, now);
   const next = predictNext(m, cur, now);
   const r = cur.running;
+  const meal = cur.lastSolid;
+  // How far through his usual stretch awake he is; asleep, there is nothing to count towards.
+  const tired = next && next.windowH > 0 ? next.awake / next.windowH : 0;
   const since = r ? r._s : cur.lastSleep?._e;
 
   // A big button on the home screen is easy to tap by accident, so each tap can be taken back.
@@ -48,38 +52,36 @@ export function BabyCard() {
 
   return (
     <section className={`card home-card baby-card${r ? " is-asleep" : ""}`} aria-labelledby="h-baby">
-      <div className="card-head">
-        <h2 id="h-baby">{baby.name}</h2>
-        <Link href="/baby" className="small">{t("babyOpen")}</Link>
-      </div>
-      <div className="baby-card-state">
-        <span className="baby-card-ico"><Icon name={r ? "moon" : "sun"} size={22} /></span>
-        <div className="grow">
-          <div className="baby-card-big">
+      <Link href="/baby" className="baby-card-state">
+        <span className={`dial${!r && tired >= 1 ? " is-due" : ""}`} aria-hidden="true">
+          <ProgressRing value={r ? 1 : tired} size={76} stroke={6.5}>
+            <Icon name={r ? "moon" : "sun"} size={30} />
+          </ProgressRing>
+        </span>
+        <span className="baby-card-text">
+          <h2 id="h-baby">{baby.name}</h2>
+          <span className="baby-card-now">
             {t(r ? (r.subtype === "night" ? "babyAsleep" : "babyNapping") : "babyAwake")}
-            {since && <span> · {dur(now.getTime() - since.getTime())}</span>}
-          </div>
-          <div className="small muted">
-            {since ? t("babySince", { time: hhmm(since) }) : t("babyNoSleep")}
-            {!r && next ? ` · ${t("babyUsually", { what: next.what.toLowerCase(), time: hhmm(next.at) })}` : ""}
-          </div>
-        </div>
-      </div>
-      <div className="baby-card-facts">
-        <span>
-          <b>{cur.lastBottle ? hhmm(cur.lastBottle._s) : "–"}</b>
-          {t("babyLastBottle")}
-          {cur.lastBottle?.amount ? ` · ${Math.round(cur.lastBottle.amount)} ml` : ""}
+            {since ? ` ${dur(now.getTime() - since.getTime())}` : ""}
+          </span>
+          {!r && next && <span className="small muted">{t("babyUsually", { what: next.what, time: hhmm(next.at) })}</span>}
         </span>
-        <span>
-          <b>{cur.lastSolid ? hhmm(cur.lastSolid._s) : "–"}</b>
-          {t("babyLastMeal")}
-        </span>
+      </Link>
+      <div className="baby-card-foot">
+        {meal && (
+          <span className="baby-card-meal">
+            <Icon name="meals" size={20} />
+            <span>
+              <span className="small muted">{t("babyLastMeal")}</span>
+              <b>{t("ago", { time: dur(now.getTime() - meal._s.getTime()) })}</b>
+            </span>
+          </span>
+        )}
+        <button type="button" className={`btn small${r ? " soft" : ""}`} onClick={toggle}>
+          <Icon name={r ? "sun" : "moon"} size={16} />
+          {t(r ? "babyWokeUp" : "babyStartSleep")}
+        </button>
       </div>
-      <button type="button" className={`btn block${r ? " soft" : ""}`} onClick={toggle}>
-        <Icon name={r ? "sun" : "moon"} size={18} />
-        {t(r ? "babyWokeUp" : "babyStartSleep")}
-      </button>
     </section>
   );
 }
