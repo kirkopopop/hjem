@@ -16,6 +16,15 @@ export const CATEGORIES: { key: PurchaseCategory; icon: string }[] = [
 
 export const categoryIcon = (c: PurchaseCategory) => CATEGORIES.find((x) => x.key === c)?.icon ?? "box";
 
+/** A closer icon for common devices, from the name; otherwise the category's. */
+export function deviceIcon(name: string, c: PurchaseCategory) {
+  if (/\b(cat|dog|pet)/i.test(name)) return "paw";
+  if (/vacuum|hoover/i.test(name)) return "vacuum";
+  if (/humidifier|water|kettle/i.test(name)) return "drop";
+  if (/\bfan\b/i.test(name)) return "fan";
+  return categoryIcon(c);
+}
+
 export const CURRENCIES = ["DKK", "EUR", "SEK", "NOK", "GBP", "USD"] as const;
 
 export const FILE_KINDS: PurchaseFileKind[] = ["receipt", "manual", "photo", "other"];

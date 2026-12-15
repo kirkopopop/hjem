@@ -207,3 +207,18 @@ export type Purchase = {
   created_at: string;
   updated_at: string;
 };
+
+/** Something to clean regularly on one of the purchases ("Wash the tank", every week). */
+export type CleaningRoutine = {
+  id: string;
+  household_id: string;
+  purchase_id: string;
+  title: string;
+  /** Repeat rule, same format as tasks: "weekly", "2w", "3m" … */
+  every: string;
+  /** YYYY-MM-DD. The next time is always counted from here. */
+  last_done_on: string;
+  last_done_by: string | null;
+  created_at: string;
+  updated_at: string;
+};

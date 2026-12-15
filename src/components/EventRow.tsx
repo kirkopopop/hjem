@@ -4,7 +4,7 @@ import { useApp } from "./AppProvider";
 import { calendarLabel, fmtTime } from "@/lib/calendar";
 import type { CalendarEvent, CalendarRow } from "@/lib/types";
 
-export function EventRow({ event, calendar, compact = false }: { event: CalendarEvent; calendar?: CalendarRow; compact?: boolean }) {
+export function EventRow({ event, calendar, compact = false, soon }: { event: CalendarEvent; calendar?: CalendarRow; compact?: boolean; soon?: string }) {
   const { t, locale, member } = useApp();
   const owner = member(calendar?.owner_user_id);
   const time = event.all_day ? t("allDay") : fmtTime(event.starts_at, locale);
@@ -26,6 +26,8 @@ export function EventRow({ event, calendar, compact = false }: { event: Calendar
           </span>
         )}
       </span>
+      {/* e.g. "in 40m", on the one that is up next */}
+      {soon && <span className="chip today">{soon}</span>}
     </>
   );
   return event.html_link ? (

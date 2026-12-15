@@ -7,23 +7,16 @@ import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
 import { EventRow } from "@/components/EventRow";
 import { BabyCard } from "@/components/BabyCard";
-import { EventSheet } from "@/components/EventSheet";
-import { TaskSheet } from "@/components/TaskSheet";
+import { CleaningCard, useCleaning } from "@/components/CleaningCard";
 import { WhoPicker } from "@/components/WhoPicker";
-import { RecipeArt } from "@/components/RecipeBits";
-import { EmptyState, SkeletonRows } from "@/components/ui";
+import { EmptyState, ProgressRing, SkeletonRows } from "@/components/ui";
+import { HomeScene } from "@/components/HomeScene";
+import { dur } from "@/baby/util";
 import { eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
-import { addDays, daysFromToday, formatDayMonth, formatWeekday, intlLocale, localISODate } from "@/lib/dates";
+import { addDays, daysFromToday, formatDayMonth, intlLocale, localISODate } from "@/lib/dates";
 import { compareTasks } from "@/lib/tasks";
 import { useLiveSync } from "@/lib/useLiveSync";
-import { MealSheet } from "@/components/MealSheet";
-import type { Meal, MealSlot, Recipe, Task } from "@/lib/types";
-
-const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
-
-const AGENDA_DAYS = 4;
-const MAX_EVENTS = 9;
-const UNDATED_SHOWN = 8;
+import type { Task } from "@/lib/types";
 
 function greetingKey(h: number) {
   if (h >= 5 && h < 12) return "greetMorning" as const;
@@ -33,22 +26,19 @@ function greetingKey(h: number) {
 }
 
 export default function HomePage() {
-  const { t, locale, userId, profile, household, members, member, notify, fail, celebrate } = useApp();
+  const { t, locale, userId, profile, household, member, notify, fail, celebrate } = useApp();
   const hid = household?.id;
   const [now, setNow] = useState(() => new Date());
   const today = localISODate(now);
-  const agendaDays = useMemo(() => Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(today, i)), [today]);
-  const { calendars, events, loaded: calLoaded } = useCalendarData(today, agendaDays[AGENDA_DAYS - 1]);
+  const tomorrow = addDays(today, 1);
+  const { calendars, events, loaded: calLoaded } = useCalendarData(today, tomorrow);
   const { hidden } = useHiddenCalendars();
+  const cleaning = useCleaning();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [doneToday, setDoneToday] = useState(0);
-  const [meals, setMeals] = useState<Meal[]>([]);
-  const [art, setArt] = useState<Record<string, Pick<Recipe, "image_url" | "title">>>({});
-  const [planning, setPlanning] = useState<{ meal: Meal | null; slot: MealSlot } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [picking, setPicking] = useState<{ task: Task; el: Element | null } | null>(null);
-  const [sheet, setSheet] = useState<"task" | "event" | null>(null);
   const isDevice = member(userId)?.role === "device";
 
   // Clock: refresh every 20 seconds.
@@ -62,34 +52,27 @@ export default function HomePage() {
     const sb = supabase();
     const midnight = new Date();
     midnight.setHours(0, 0, 0, 0);
-    const [tk, dn, ml] = await Promise.all([
-      sb.from("tasks").select("*").eq("household_id", hid).neq("status", "done"),
+    const [open, done] = await Promise.all([
+      sb.from("tasks").select("*").eq("household_id", hid).neq("status", "done").lte("due_date", today),
       sb
         .from("tasks")
         .select("id", { count: "exact", head: true })
         .eq("household_id", hid)
         .eq("status", "done")
         .gte("completed_at", midnight.toISOString()),
-      sb.from("meals").select("*").eq("household_id", hid).eq("date", today).order("created_at"),
     ]);
-    const mealRows = (ml.data ?? []) as Meal[];
-    setTasks((tk.data ?? []) as Task[]);
-    setDoneToday(dn.count ?? 0);
-    setMeals(mealRows);
+    if (open.error) fail(open.error.message);
+    else setTasks((open.data ?? []) as Task[]);
+    if (!done.error) setDoneToday(done.count ?? 0);
     setLoaded(true);
-    const ids = [...new Set(mealRows.map((m) => m.recipe_id).filter(Boolean))] as string[];
-    if (ids.length) {
-      const { data } = await sb.from("recipes").select("id, title, image_url").in("id", ids);
-      setArt(Object.fromEntries((data ?? []).map((r: Pick<Recipe, "id" | "title" | "image_url">) => [r.id, r])));
-    }
-  }, [hid, today]);
+  }, [hid, today, fail]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount (and again after midnight)
     load();
   }, [load]);
 
-  useLiveSync(hid, "home", { tasks: load, meals: load }, { delay: 200 });
+  useLiveSync(hid, "home", { tasks: load }, { delay: 200 });
 
   async function complete(task: Task, by: string | null, el: Element | null) {
     celebrate(el);
@@ -131,36 +114,18 @@ export default function HomePage() {
   const multiDay = (e: (typeof events)[number]) => e.all_day && new Date(e.ends_at).getTime() - new Date(e.starts_at).getTime() > 36 * 3_600_000;
   const ongoing = eventsOnDay(shownEvents, today).filter(multiDay);
   const ongoingIds = new Set(ongoing.map((e) => e.id));
-  const todayTimed = eventsOnDay(shownEvents, today).filter((e) => !e.all_day);
-  // What is on now or next today, and how Oscar is doing, said in words.
-  const hm = (d: Date | string) => new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
-  const nowEvent = todayTimed.find((e) => new Date(e.starts_at) <= now && new Date(e.ends_at) > now);
-  const nextEvent = todayTimed.filter((e) => new Date(e.starts_at) > now).sort((x, y) => +new Date(x.starts_at) - +new Date(y.starts_at))[0];
-  const eventLine = nowEvent
-    ? t("heroNow", { title: nowEvent.title, time: hm(nowEvent.ends_at) })
-    : nextEvent
-      ? t("heroNext", { title: nextEvent.title, time: hm(nextEvent.starts_at) })
-      : t("heroNoEvents");
-  let budget = MAX_EVENTS;
-  const agenda = agendaDays
+  // Each event shows once: what is over is gone, and one running past midnight stays under today.
+  const seen = new Set(ongoingIds);
+  const agenda = [today, tomorrow]
     .map((d) => {
-      let list = eventsOnDay(shownEvents, d).filter((e) => !ongoingIds.has(e.id));
-      if (d === today) list = list.filter((e) => e.all_day || new Date(e.ends_at) > now);
-      list = list.slice(0, Math.max(budget, 0));
-      budget -= list.length;
+      const list = eventsOnDay(shownEvents, d).filter((e) => !seen.has(e.id) && (e.all_day || new Date(e.ends_at) > now));
+      list.forEach((e) => seen.add(e.id));
       return { d, list };
     })
     .filter((x) => x.list.length);
 
-  // Due today or overdue; undated tasks get their own list underneath.
-  const todayTasks = tasks
-    .filter((x) => x.due_date && daysFromToday(x.due_date) <= 0)
-    .sort(compareTasks);
-  const undatedAll = tasks.filter((x) => !x.due_date).sort(compareTasks);
-  const undatedTasks = undatedAll.slice(0, UNDATED_SHOWN);
-  const undatedHidden = undatedAll.length - undatedTasks.length;
-  const openToday = todayTasks.filter((x) => !leaving.includes(x.id)).length;
-  const totalToday = openToday + doneToday;
+  // Due today, plus anything overdue.
+  const todayTasks = [...tasks].sort(compareTasks);
 
   function renderTask(task: Task) {
     const who = member(task.assignee_id);
@@ -204,193 +169,92 @@ export default function HomePage() {
     );
   }
 
-  const mealsIn = (slot: MealSlot) => meals.filter((m) => m.date === today && m.slot === slot);
-
-  const dayLabel = (iso: string) => {
-    const n = daysFromToday(iso);
-    if (n === 0) return t("today");
-    if (n === 1) return t("tomorrow");
-    return `${formatWeekday(iso, locale)} · ${formatDayMonth(iso, locale)}`;
-  };
   const clock = new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }).format(now);
   const dateLong = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", day: "numeric", month: "long" }).format(now);
-  const people = members.filter((m) => m.role !== "device");
   const greeting = t(greetingKey(now.getHours()));
   const title = !isDevice && profile?.display_name ? t("greetName", { greeting, name: profile.display_name }) : greeting;
-  const leftLine =
-    totalToday === 0 ? t("heroNothing") : openToday === 0 ? t("heroAllDone") : openToday === 1 ? t("heroLeftOne") : t("heroLeft", { n: openToday });
+  const openToday = todayTasks.filter((x) => !leaving.includes(x.id)).length;
+  const totalToday = openToday + doneToday;
+
+  // The event that is on now or next today gets a "Now" or "in 40m" next to it.
+  const upNext = agenda.find((x) => x.d === today)?.list.find((e) => !e.all_day);
+  const untilNext = upNext ? new Date(upNext.starts_at).getTime() - now.getTime() : 0;
+  const soon = untilNext > 0 ? t("inTime", { time: dur(untilNext) }) : t("happeningNow");
+
+  // A card with nothing in it is left out; when both are empty, one line says so.
+  const showTasks = !loaded || todayTasks.length > 0 || doneToday > 0;
+  const showAgenda = !calLoaded || agenda.length > 0 || ongoing.length > 0;
 
   return (
     <div className="home">
       <section className="hero" aria-labelledby="h-hello">
-        <div>
-          <span className="hero-eyebrow">
-            <span>{dateLong}</span>
-            <span aria-hidden="true">·</span>
-            <span className="hero-clock">{clock}</span>
-          </span>
-          <h1 id="h-hello" className="hero-title">{title}</h1>
-          <p className="hero-sub">
-            <span>
-              <Icon name="check" size={15} stroke={2.4} />
-              {loaded ? leftLine : t("loading")}
-            </span>
-          </p>
-        </div>
-        <div className="hero-people" aria-hidden="true">
-          {people.map((m) => (
-            <Avatar key={m.user_id} name={m.profile.display_name} color={m.profile.color} size={34} />
-          ))}
-        </div>
-        {/* What's on now or next; the baby's state lives in its own card below, with the button that changes it. */}
-        <div className="hero-next">
-          <Link href="/calendar">
-            <Icon name="calendar" size={16} stroke={2} />
-            <span>{calLoaded ? eventLine : t("loading")}</span>
-          </Link>
-        </div>
-        <div className="quick" role="group" aria-label={t("quickActions")}>
-          <button type="button" className="quick-btn primary" onClick={() => setSheet("task")}>
-            <Icon name="plus" size={18} stroke={2.3} />
-            {t("newTask")}
-          </button>
-          {calendars.some((c) => c.visible && c.can_write) && (
-            <button type="button" className="quick-btn" onClick={() => setSheet("event")}>
-              <Icon name="calendar" size={18} />
-              {t("addEvent")}
-            </button>
-          )}
-          <Link href="/meals" className="quick-btn">
-            <Icon name="meals" size={18} />
-            {t("quickMeal")}
-          </Link>
-          <Link href="/meals?view=groceries" className="quick-btn">
-            <Icon name="cart" size={18} />
-            {t("groceries")}
-          </Link>
-        </div>
+        <HomeScene now={now} />
+        <h1 id="h-hello" className="hero-title">{title}</h1>
+        <p className="hero-date">
+          <span>{dateLong}</span>
+          <span className="hero-clock">{clock}</span>
+        </p>
       </section>
 
-      <div className="home-grid stagger">
-        <section className="card home-card home-agenda" aria-labelledby="h-agenda">
-          <div className="card-head">
-            <h2 id="h-agenda">{t("agenda")}</h2>
-            <Link href="/calendar" className="small">{t("seeAll")}</Link>
-          </div>
-          {!calLoaded ? (
-            <SkeletonRows n={3} h={44} />
-          ) : calendars.length === 0 ? (
-            <EmptyState
-              compact
-              icon="calendar"
-              title={t("noCalendarsYet")}
-              action={!isDevice ? <Link href="/settings#calendars" className="btn small soft">{t("connectGoogle")}</Link> : undefined}
-            />
-          ) : agenda.length === 0 && ongoing.length === 0 ? (
-            <EmptyState compact icon="sun" title={t("noEvents")} />
-          ) : (
-            <>
-            {ongoing.length > 0 && (
-              <ul className="ongoing" aria-label={t("ongoing")}>
-                {ongoing.map((e) => (
-                  <li key={e.id}>
-                    <span className="ev-dot" style={{ background: byCal.get(e.calendar_id)?.color ?? "#8a9693" }} aria-hidden="true" />
-                    <span className="grow">{e.title || "—"}</span>
-                    <span className="ongoing-until">{t("untilDate", { date: formatDayMonth(addDays(e.ends_at.slice(0, 10), -1), locale) })}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {agenda.map(({ d, list }) => (
-              <div key={d} className="stack" style={{ gap: 6 }}>
-                <h3 className="mini-label">{dayLabel(d)}</h3>
-                {list.map((e) => (
-                  <EventRow key={`${e.id}-${d}`} event={e} calendar={byCal.get(e.calendar_id)} compact />
-                ))}
+      <div className="home-grid">
+        <div className="home-col">
+          <BabyCard />
+          <CleaningCard {...cleaning} today={today} />
+        </div>
+        <div className="home-col">
+          {showTasks && (
+            <section className="card home-card" aria-labelledby="h-tasks">
+              <div className="card-head">
+                {loaded && totalToday > 0 && (
+                  <span className="dial" aria-hidden="true">
+                    <ProgressRing value={doneToday / totalToday} size={34} stroke={4.5}>
+                      {openToday === 0 && <Icon name="check" size={16} stroke={2.6} />}
+                    </ProgressRing>
+                  </span>
+                )}
+                <span className="grow">
+                  <h2 id="h-tasks">{t("tasksToday")}</h2>
+                  {loaded && <span className="small muted">{t("doneOf", { done: doneToday, total: totalToday })}</span>}
+                </span>
+                <Link href="/tasks" className="small">{t("seeAll")}</Link>
               </div>
-            ))}
-            </>
+              {!loaded && <SkeletonRows n={2} h={50} />}
+              {todayTasks.length > 0 && <ul className="home-list">{todayTasks.map(renderTask)}</ul>}
+            </section>
           )}
-        </section>
-
-        <section className="card home-card home-tasks" aria-labelledby="h-tasks">
-          <div className="card-head">
-            <h2 id="h-tasks">{t("tasksToday")}</h2>
-            <Link href="/tasks" className="small">{t("openTasks", { n: tasks.length })}</Link>
-          </div>
-          {!loaded ? (
-            <SkeletonRows n={3} h={50} />
-          ) : todayTasks.length === 0 ? (
-            <EmptyState compact icon="sparkle" title={t("allClearTitle")} hint={t("allClear")} />
-          ) : (
-            <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 8 }}>
-              {todayTasks.map(renderTask)}
-            </ul>
-          )}
-          {undatedTasks.length > 0 && (
-            <>
-              <h3 className="mini-label home-subhead">{t("noDateTasks")}</h3>
-              <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 8 }}>
-                {undatedTasks.map(renderTask)}
-              </ul>
-              {/* Say what didn't fit, and where it is. */}
-              {undatedHidden > 0 && (
-                <Link href="/tasks" className="small home-more">
-                  {t("moreOnTasks", { n: undatedHidden })}
-                </Link>
+          {showAgenda && (
+            <section className="card home-card" aria-labelledby="h-agenda">
+              <div className="card-head">
+                <h2 id="h-agenda">{t("navCalendar")}</h2>
+                <Link href="/calendar" className="small">{t("seeAll")}</Link>
+              </div>
+              {!calLoaded && <SkeletonRows n={2} h={44} />}
+              {ongoing.length > 0 && (
+                <ul className="ongoing" aria-label={t("ongoing")}>
+                  {ongoing.map((e) => (
+                    <li key={e.id}>
+                      <span className="ev-dot" style={{ background: byCal.get(e.calendar_id)?.color ?? "#8a9693" }} aria-hidden="true" />
+                      <span className="grow">{e.title || "—"}</span>
+                      <span className="ongoing-until">{t("untilDate", { date: formatDayMonth(addDays(e.ends_at.slice(0, 10), -1), locale) })}</span>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </>
+              {agenda.map(({ d, list }) => (
+                <div key={d} className="agenda-day">
+                  <h3 className="mini-label">{t(d === today ? "today" : "tomorrow")}</h3>
+                  {list.map((e) => (
+                    <EventRow key={e.id} event={e} calendar={byCal.get(e.calendar_id)} compact soon={e === upNext ? soon : undefined} />
+                  ))}
+                </div>
+              ))}
+            </section>
           )}
-        </section>
-
-        <div className="home-side">
-        <BabyCard />
-        <section className="card home-card food-card" aria-labelledby="h-food">
-          <div className="card-head">
-            <h2 id="h-food">{t("todaysFood")}</h2>
-            <Link href="/meals" className="small">{t("seeAll")}</Link>
-          </div>
-          {!loaded ? (
-            <SkeletonRows n={3} h={56} />
-          ) : (
-            <ul className="food-list">
-              {SLOTS.map((slot) => {
-                const list = mealsIn(slot);
-                return (
-                  <li key={slot} className="food-slot">
-                    <span className="mini-label" style={{ margin: 0 }}>{t(slot)}</span>
-                    {list.map((m) => {
-                      const cook = member(m.cook_id);
-                      return (
-                        <button key={m.id} type="button" className="food-row" onClick={() => setPlanning({ meal: m, slot })}>
-                          <span className="food-art">
-                            <RecipeArt recipe={m.recipe_id ? art[m.recipe_id] : null} title={m.title} />
-                          </span>
-                          <span className="grow" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-                            <span className="food-title">{m.title}</span>
-                            <span className="small muted">
-                              {t("portionsShort", { n: m.portions })}
-                              {cook ? ` · ${t("cooks", { name: cook.profile.display_name })}` : ""}
-                            </span>
-                          </span>
-                          {m.cooked && (
-                            <span className="food-done" aria-label={t("cooked")}>
-                              <Icon name="check" size={14} stroke={2.8} />
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                    <button type="button" className="food-add" onClick={() => setPlanning({ meal: null, slot })}>
-                      <Icon name="plus" size={14} stroke={2.4} />
-                      {list.length ? t("addAnother") : t("addSlot", { slot: t(slot).toLowerCase() })}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          {!showTasks && !showAgenda && (
+            <section className="card home-card">
+              <EmptyState compact icon="sparkle" title={t("allClearTitle")} hint={t("homeClear")} />
+            </section>
           )}
-        </section>
         </div>
       </div>
 
@@ -404,27 +268,6 @@ export default function HomePage() {
           }}
         />
       )}
-      {sheet === "task" && (
-        <TaskSheet
-          task={null}
-          onClose={() => {
-            setSheet(null);
-            load();
-          }}
-        />
-      )}
-      {planning && (
-        <MealSheet
-          meal={planning.meal}
-          date={today}
-          slot={planning.slot}
-          onClose={() => {
-            setPlanning(null);
-            load();
-          }}
-        />
-      )}
-      {sheet === "event" && <EventSheet date={today} calendars={calendars} onClose={() => setSheet(null)} />}
     </div>
   );
 }

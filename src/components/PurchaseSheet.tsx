@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useApp } from "./AppProvider";
 import { Icon } from "./Icon";
-import type { Purchase, PurchaseCategory, PurchaseFile, PurchaseFileKind } from "@/lib/types";
+import { CleaningFields, cleaningDraftOk, draftEvery, toCleaningDraft, type CleaningDraft } from "./CleaningFields";
+import type { CleaningRoutine, Purchase, PurchaseCategory, PurchaseFile, PurchaseFileKind } from "@/lib/types";
 import { localISODate } from "@/lib/dates";
 import {
   CATEGORIES,
@@ -44,7 +45,7 @@ export function PurchaseSheet({
   draft?: PurchaseDraft;
   onClose: (saved?: Purchase) => void;
 }) {
-  const { t, userId, household, members, notify, confirm } = useApp();
+  const { t, userId, household, members, notify, confirm, fail } = useApp();
   const isNew = !purchase;
   const titleId = useId();
   const firstField = useRef<HTMLInputElement>(null);
@@ -78,6 +79,11 @@ export function PurchaseSheet({
   const [pending, setPending] = useState<Pending[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [signed, setSigned] = useState<Record<string, string>>({});
+
+  // Cleaning routines: as stored, and as edited here. Null until the stored ones have loaded.
+  const [routines, setRoutines] = useState<CleaningRoutine[]>([]);
+  const [cleaning, setCleaning] = useState<CleaningDraft[] | null>(purchase ? null : []);
+  const cleaningBad = !!cleaning && !cleaning.every(cleaningDraftOk);
 
   const [busy, setBusy] = useState<false | "save" | "upload">(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +123,51 @@ export function PurchaseSheet({
     };
   }, [purchase]);
 
+  const purchaseId = purchase?.id;
+  useEffect(() => {
+    if (!purchaseId) return;
+    let live = true;
+    supabase()
+      .from("cleaning_routines")
+      .select("*")
+      .eq("purchase_id", purchaseId)
+      .order("created_at")
+      .then(({ data, error }: { data: CleaningRoutine[] | null; error: { message: string } | null }) => {
+        if (!live) return;
+        if (error) return fail(error.message);
+        setRoutines(data ?? []);
+        setCleaning((data ?? []).map(toCleaningDraft));
+      });
+    return () => {
+      live = false;
+    };
+  }, [purchaseId, fail]);
+
+  /** Writes only what was changed here, so a "Done" tapped on another phone meanwhile is kept. */
+  async function saveCleaning(id: string): Promise<string | null> {
+    if (!cleaning || !household) return null;
+    const before = new Map(routines.map((r) => [r.id, r]));
+    const changed = cleaning.flatMap((d) => {
+      const old = before.get(d.id);
+      const title = d.title.trim();
+      const every = draftEvery(d);
+      if (old && old.title === title && old.every === every && old.last_done_on === d.last) return [];
+      const last_done_by = old?.last_done_on === d.last ? old.last_done_by : null;
+      return [{ id: d.id, household_id: household.id, purchase_id: id, title, every, last_done_on: d.last, last_done_by }];
+    });
+    const gone = routines.filter((r) => !cleaning.some((d) => d.id === r.id)).map((r) => r.id);
+    const sb = supabase();
+    if (changed.length) {
+      const { error } = await sb.from("cleaning_routines").upsert(changed);
+      if (error) return error.message;
+    }
+    if (gone.length) {
+      const { error } = await sb.from("cleaning_routines").delete().in("id", gone);
+      if (error) return error.message;
+    }
+    return null;
+  }
+
   function pickWarranty(next: WarrantyMode) {
     setMode(next);
     if (next === "none") setUntil("");
@@ -149,7 +200,7 @@ export function PurchaseSheet({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!household || !userId || priceBad || linkBad) return;
+    if (!household || !userId || priceBad || linkBad || cleaningBad) return;
     setBusy("save");
     setError(null);
     const sb = supabase();
@@ -210,6 +261,9 @@ export function PurchaseSheet({
     if (isNew && draft?.fromWishId) {
       await sb.from("wishlist_items").update({ purchase_id: id }).eq("id", draft.fromWishId);
     }
+    // The purchase itself is safe by now; say so if only the cleaning part didn't make it.
+    const cleaningError = await saveCleaning(id);
+    if (cleaningError) notify(t("cleaningNotSaved", { msg: cleaningError }), { tone: "error" });
     onClose(data as Purchase);
   }
 
@@ -322,6 +376,8 @@ export function PurchaseSheet({
             </select>
           </label>
         </div>
+
+        {cleaning && <CleaningFields drafts={cleaning} onChange={setCleaning} />}
 
         <div className="two">
           <label className="field">
@@ -494,7 +550,7 @@ export function PurchaseSheet({
             </button>
           )}
           <span className="grow" />
-          <button type="submit" className="btn" disabled={!!busy || !name.trim() || priceBad || linkBad}>
+          <button type="submit" className="btn" disabled={!!busy || !name.trim() || priceBad || linkBad || cleaningBad}>
             {busy === "upload" ? t("uploading") : busy ? t("working") : t("save")}
           </button>
         </div>
