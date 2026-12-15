@@ -44,8 +44,11 @@ export async function uploadPhotos(householdId: string, wishId: string, blobs: B
   return { paths, error: null };
 }
 
-export async function deletePhotos(paths: string[]) {
-  if (paths.length) await supabase().storage.from(BUCKET).remove(paths);
+/** Returns what went wrong, or null. */
+export async function deletePhotos(paths: string[]): Promise<string | null> {
+  if (!paths.length) return null;
+  const { error } = await supabase().storage.from(BUCKET).remove(paths);
+  return error?.message ?? null;
 }
 
 // Links are kept and reused: a new link for the same photo would make the browser download it again on every live sync.
