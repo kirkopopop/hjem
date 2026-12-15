@@ -67,21 +67,19 @@ export function BabyCard() {
           {!r && next && <span className="small muted">{t("babyUsually", { what: next.what, time: hhmm(next.at) })}</span>}
         </span>
       </Link>
-      <div className="baby-card-foot">
-        {meal && (
-          <span className="baby-card-meal">
-            <Icon name="meals" size={20} />
-            <span>
-              <span className="small muted">{t("babyLastMeal")}</span>
-              <b>{t("ago", { time: dur(now.getTime() - meal._s.getTime()) })}</b>
-            </span>
+      <button type="button" className={`btn small baby-card-toggle${r ? " soft" : ""}`} onClick={toggle}>
+        <Icon name={r ? "sun" : "moon"} size={16} />
+        {t(r ? "babyWokeUp" : "babyStartSleep")}
+      </button>
+      {meal && (
+        <span className="baby-card-meal">
+          <Icon name="meals" size={20} />
+          <span>
+            <span className="small muted">{t("babyLastMeal")}</span>
+            <b>{t("ago", { time: dur(now.getTime() - meal._s.getTime()) })}</b>
           </span>
-        )}
-        <button type="button" className={`btn small${r ? " soft" : ""}`} onClick={toggle}>
-          <Icon name={r ? "sun" : "moon"} size={16} />
-          {t(r ? "babyWokeUp" : "babyStartSleep")}
-        </button>
-      </div>
+        </span>
+      )}
     </section>
   );
 }

@@ -1264,11 +1264,11 @@ a.ev.compact:hover { background: var(--ground-2); }
 .baby-card-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .baby-card-text h2 { font-size: 15px; font-weight: 600; margin: 0; color: var(--ink-2); }
 .baby-card-now { font-size: 23px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.baby-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.baby-card-meal { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
+/* Under the sleep text it changes, clear of the ring (76px + 16px gap) */
+.baby-card-toggle { align-self: flex-start; margin-left: 92px; }
+.baby-card-meal { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-2); }
 .baby-card-meal > span { display: flex; flex-direction: column; line-height: 1.25; }
 .baby-card-meal b { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.baby-card-foot .btn { margin-left: auto; white-space: nowrap; }
 
 /* ---------- Task priority ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
