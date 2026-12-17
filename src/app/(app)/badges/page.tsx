@@ -59,6 +59,8 @@ export default function BadgesPage() {
 
   function tile(def: BadgeDef, row: BadgeRow | undefined, showProgress: boolean) {
     const n = def.metric ? Math.min(counts[def.metric], def.target ?? 0) : 0;
+    const name = t(badgeName(def.key));
+    const cut = name.lastIndexOf(" ") + 1;
     const share = showProgress && def.metric && def.target ? n / def.target : 0;
     return (
       <li key={def.key} className={`badge-tile${row ? " is-earned" : ""}`}>
@@ -70,13 +72,17 @@ export default function BadgesPage() {
           </ProgressRing>
         </span>
         <span className="badge-name">
-          {t(badgeName(def.key))}
-          {def.private && (
-            <span className="badge-lock" title={t("onlyYou")}>
-              <Icon name="lock" size={12} stroke={2.4} />
-              <span className="sr-only">{t("onlyYou")}</span>
-            </span>
-          )}
+          {name.slice(0, cut)}
+          {/* The lock stays on the line of the last word. */}
+          <span className="badge-end">
+            {name.slice(cut)}
+            {def.private && (
+              <span className="badge-lock" title={t("onlyYou")}>
+                <Icon name="lock" size={12} stroke={2.4} />
+                <span className="sr-only">{t("onlyYou")}</span>
+              </span>
+            )}
+          </span>
         </span>
         <span className="badge-desc">{t(badgeDesc(def.key))}</span>
         {row ? (

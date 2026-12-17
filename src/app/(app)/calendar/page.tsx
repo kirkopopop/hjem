@@ -162,7 +162,7 @@ export default function CalendarPage() {
             return (
               <button key={c.id} type="button" className="cal-chip" aria-pressed={on} onClick={() => toggle(c.id)}>
                 <span className="ev-dot" style={{ background: c.color }} aria-hidden="true" />
-                {calendarLabel(c, member(c.owner_user_id)?.profile.display_name)}
+                <span className="chip-text">{calendarLabel(c, member(c.owner_user_id)?.profile.display_name)}</span>
               </button>
             );
           })}

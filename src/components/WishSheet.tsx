@@ -229,7 +229,7 @@ export function WishSheet({
               {people.map((m) => (
                 <button key={m.user_id} type="button" aria-pressed={forWhom === m.user_id} onClick={() => setForWhom(m.user_id)}>
                   <i className="for-dot" style={{ background: m.profile.color }} aria-hidden="true" />
-                  {m.profile.display_name}
+                  <span className="seg-text">{m.profile.display_name}</span>
                 </button>
               ))}
               <button type="button" aria-pressed={forWhom === ""} onClick={() => setForWhom("")}>

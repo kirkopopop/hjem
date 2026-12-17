@@ -422,7 +422,7 @@ export function TaskBoard() {
         })}
         {(week.free > 0 || who === "unclaimed") && whoButton("unclaimed", t("unclaimedHint"), week.free, 0, <Icon name="star" size={22} stroke={1.9} />)}
       </div>
-      <p className="small muted board-hint" style={{ margin: "-4px 2px 12px" }} hidden={hintSeen && !(hasManualOrder && !isDevice)}>
+      <p className="small muted board-hint" style={{ margin: "-4px 0 12px" }} hidden={hintSeen && !(hasManualOrder && !isDevice)}>
         {!hintSeen && (
           <>
             {t("dragHint")}{" "}

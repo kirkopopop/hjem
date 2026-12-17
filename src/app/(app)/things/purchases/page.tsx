@@ -132,7 +132,7 @@ export default function PurchasesPage() {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={t("searchPurchases")}
+                placeholder={t("search")}
                 aria-label={t("searchPurchases")}
               />
             </label>

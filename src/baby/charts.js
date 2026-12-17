@@ -64,7 +64,7 @@ export function lineChart(host, cfg) {
     }
   }
   cfg.ticks.forEach(t => { el('line', { x1: ml, x2: ml + pw, y1: Y(t), y2: Y(t), class: t === cfg.min ? 'axis' : 'grid' }, svg); txt(svg, ml - 6, Y(t) + 4, cfg.fmt ? cfg.fmt(t) : t, { 'text-anchor': 'end' }); });
-  const every = Math.max(1, Math.ceil(n / (w < 480 ? 5 : 9)));
+  const every = Math.max(1, Math.ceil(n / (w < 480 ? 5 : 9)), Math.ceil(60 * (n - 1) / pw)); // never closer than a date is wide
   cfg.x.forEach((l, i) => { if (i % every === 0) txt(svg, X(i), Hh - 6, l, { 'text-anchor': i === 0 && n > 1 ? 'start' : 'middle' }); });
   cfg.series.forEach(s => {
     const segs = []; let cur = [];

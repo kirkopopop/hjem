@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/Icon";
+import { SkeletonRows } from "@/components/ui";
 import { supabase } from "@/lib/supabase/client";
 import { isTrustedRedirect, redirectHost } from "@/lib/trustedClient";
 
@@ -51,19 +52,19 @@ export default function Consent() {
   }
 
   return (
-    <main className="auth">
-      <section className="auth-panel">
+    <main className="auth-wrap">
+      <section>
         <Logo size={34} />
-        <div className="card stack" style={{ marginTop: 24 }}>
-          {state.kind === "error" && <p className="muted">Link expired. Try again from Claude.</p>}
-          {(state.kind === "loading" || state.kind === "busy") && <div style={{ height: 96 }} aria-busy="true" />}
+        <div className="card stack" style={{ marginTop: 26, gap: 12 }}>
+          {state.kind === "error" && <p className="muted" style={{ margin: 0 }}>Link expired. Try again from Claude.</p>}
+          {(state.kind === "loading" || state.kind === "busy") && <SkeletonRows n={2} h={44} />}
           {state.kind === "ask" && (
             <>
-              <p>
+              <p style={{ margin: 0 }}>
                 <b>{state.details.client}</b> wants to read and edit your household&apos;s tasks, meals and things, and read the
                 baby log.
               </p>
-              <p className={state.details.trusted ? "small muted" : "error"}>
+              <p className={state.details.trusted ? "small muted" : "error"} style={{ margin: "0 0 4px" }}>
                 {state.details.trusted
                   ? `Returns to ${state.details.host}.`
                   : `Not Claude: it would send access to ${state.details.host}.`}

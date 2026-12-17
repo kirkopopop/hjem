@@ -55,7 +55,7 @@ export function HabitCard({ today, now }: { today: string; now: Date }) {
           <Icon name="lock" size={14} stroke={2.2} />
           <span className="sr-only">{t("onlyYou")}</span>
         </span>
-        <Icon name="chevronRight" size={18} />
+        <span className="small habit-all" aria-hidden="true">{t("seeAll")}</span>
       </Link>
       <HabitRows rows={rows} act={act} now={now} onNote={setNoting} />
       {noting && (

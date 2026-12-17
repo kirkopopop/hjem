@@ -194,7 +194,10 @@ export function MealSheet({
               <p className="notice">{t("noRecipes")}</p>
             ) : (
               <>
-                <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchRecipes")} aria-label={t("searchRecipes")} />
+                <label className="search-field">
+                  <Icon name="search" size={18} />
+                  <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchRecipes")} aria-label={t("searchRecipes")} />
+                </label>
                 <ul className="recipe-pick">
                   {matches.map((r) => (
                     <li key={r.id}>
