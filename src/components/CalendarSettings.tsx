@@ -135,7 +135,7 @@ export function CalendarSettings() {
       })}
 
       {!isDevice && (
-        <button type="button" className={accounts.length ? "btn soft" : "btn"} onClick={connect} disabled={busy}>
+        <button type="button" className={accounts.length ? "btn soft" : "btn"} onClick={connect} disabled={busy} style={{ alignSelf: "flex-start" }}>
           <Icon name="calendar" size={18} />
           {busy ? t("working") : t("connectGoogle")}
         </button>

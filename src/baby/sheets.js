@@ -30,12 +30,11 @@ const val = (root, id) => root.querySelector('#' + id)?.value?.trim() ?? '';
 const num = (root, id) => { const v = val(root, id).replace(',', '.'); return v === '' ? null : Number(v); };
 const timeOf = (root, id = 'f-time') => fromLocalInput(val(root, id));
 const err = (root, msg) => { const e = root.querySelector('.err'); if (e) { e.textContent = msg; e.hidden = !msg; } };
-const actions = (existing, saveLabel = 'Save') => `<p class="err" hidden></p><div class="actions">${existing ? `<button type="button" class="btn danger" data-del>Delete</button>` : ''}<span class="spacer"></span><button type="button" class="btn ghost" data-cancel>Cancel</button><button type="button" class="btn primary big" data-save>${saveLabel}</button></div>`;
+const actions = (existing, saveLabel = 'Save') => `<p class="err" hidden></p><div class="actions">${existing ? `<button type="button" class="btn danger" data-del>Delete</button>` : ''}<span class="spacer"></span><button type="button" class="btn primary" data-save>${saveLabel}</button></div>`;
 const noteField = v => `<div class="field"><label for="f-note">Note</label><input type="text" id="f-note" maxlength="300" value="${esc(v || '')}" placeholder="Optional"></div>`;
 
 function bindCommon(root, close, existing, save) {
   bindSegs(root); bindTime(root);
-  root.querySelector('[data-cancel]')?.addEventListener('click', close);
   root.querySelector('[data-save]')?.addEventListener('click', () => { const msg = save(); if (msg) err(root, msg); else close(); });
   const del = root.querySelector('[data-del]');
   if (del && existing) {
@@ -57,7 +56,7 @@ export function sleepSheet(existing) {
     title: existing ? 'Edit sleep' : 'Add sleep', kind: 'sleep',
     body: `<div class="field"><span class="lbl">Type</span>${seg('type', [['night', 'Night sleep'], ['nap', 'Nap']], existing?.subtype || autoNight(s))}</div>
       ${timeField('Fell asleep', s, 'f-start')}
-      <div class="field"><label for="f-end">Woke up</label><input type="datetime-local" id="f-end" value="${e ? toLocalInput(e) : ''}"><label class="row small muted"><input type="checkbox" id="f-running" ${existing && !e ? 'checked' : ''}> Still asleep</label></div>
+      <div class="field"><label for="f-end">Woke up</label><input type="datetime-local" id="f-end" value="${e ? toLocalInput(e) : ''}"><label class="check-row"><input type="checkbox" id="f-running" ${existing && !e ? 'checked' : ''}> Still asleep</label></div>
       ${noteField(existing?.note)}${actions(existing)}`,
     onMount(root, close) {
       const run = root.querySelector('#f-running'), end = root.querySelector('#f-end');
@@ -167,7 +166,7 @@ export function solidsSheet(existing) {
       <div class="field"><span class="lbl">Meal</span>${seg('meal', [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['snack', 'Snack'], ['dinner', 'Dinner']], meal0)}</div>
       <div class="field"><span class="lbl">Foods</span>
         <div class="chips" id="f-foods">${[...keys].sort((a, b) => byName(nameFor(a), nameFor(b))).map(k => chip(k, chosen.has(k))).join('')}<button type="button" class="chip-btn more" data-more aria-expanded="false" hidden></button></div>
-        <div class="row"><input type="text" id="f-newfood" maxlength="40" placeholder="Add a food, e.g. Papaya" style="flex:1"><button type="button" class="btn secondary" data-addfood>${ICON.plus}Add</button></div>
+        <div class="row"><input type="text" id="f-newfood" maxlength="40" placeholder="Add a food" style="flex:1"><button type="button" class="btn secondary" data-addfood>${ICON.plus}Add</button></div>
         <div class="row tag-row" id="f-newtags" hidden><span class="small muted">Usually for</span><div class="chips">${MEAL_GROUPS.map(([k, l]) => `<button type="button" class="chip-btn sm" data-g="${k}" aria-pressed="${k === groupOfMeal(meal0)}">${esc(l)}</button>`).join('')}</div></div></div>
       <div class="field"><span class="lbl">How much <span class="muted">(optional)</span></span><div class="amts" id="f-amounts"></div></div>
       <div class="field"><span class="lbl">Texture</span>${seg('texture', TEXTURES, d.texture || '').replace('data-seg="texture"', 'data-seg="texture" data-toggle="1"')}</div>
@@ -202,7 +201,7 @@ export function solidsSheet(existing) {
       // One row per picked food: amount and unit. Empty means "not counted".
       const renderAmounts = () => {
         const list = pressed();
-        if (!list.length) { amtBox.innerHTML = '<p class="small muted">Pick foods above to note how much, e.g. chicken 200 g or banana 1 pc.</p>'; return; }
+        if (!list.length) { amtBox.innerHTML = '<p class="small muted">Pick foods above to note how much, e.g. chicken 200 g or banana 1 pc.</p>'; return; }
         amtBox.innerHTML = list.map(c => {
           const k = c.dataset.key, last = lastAmount.get(k);
           const a = amounts.get(k) || { qty: '', unit: last?.unit === 'pc' ? 'pc' : 'g' };

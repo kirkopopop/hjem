@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { useApp } from "./AppProvider";
 import { HabitDaySheet } from "./HabitDaySheet";
 import { HabitHistory } from "./HabitHistory";
-import { HabitIcon, HabitRows, Streak } from "./HabitRows";
+import { HabitIcon, HabitName, HabitRows } from "./HabitRows";
 import { HabitSheet } from "./HabitSheet";
 import { Icon } from "./Icon";
 import { ReminderRow } from "./ReminderRow";
@@ -204,19 +204,17 @@ export function HabitsView() {
         </section>
       )}
 
-      <div className="row habits-bar">
-        {active.length > 0 && <h2 className="section-label">{t("myHabits")}</h2>}
-        <span className="grow" />
-        {active.length > 1 && (
-          <button type="button" className="btn small ghost" onClick={() => setSorting((v) => !v)}>
-            {t(sorting ? "done" : "reorder")}
-          </button>
-        )}
-        <button type="button" className="btn small" onClick={() => add()}>
-          <Icon name="plus" size={17} stroke={2.2} />
-          {t("habitNew")}
-        </button>
-      </div>
+      {active.length > 0 && (
+        <div className="row habits-bar">
+          <h2 className="section-label">{t("myHabits")}</h2>
+          <span className="grow" />
+          {active.length > 1 && (
+            <button type="button" className="btn small ghost" onClick={() => setSorting((v) => !v)}>
+              {t(sorting ? "done" : "reorder")}
+            </button>
+          )}
+        </div>
+      )}
 
       <ul className="habit-cards">
         {active.map((h, i) => {
@@ -228,10 +226,7 @@ export function HabitsView() {
                 <button type="button" className="habit-open" aria-expanded={isOpen} disabled={sorting} onClick={() => setOpened(isOpen ? null : h.id)}>
                   <span className="pic-tile habit-tile"><HabitIcon icon={h.icon} size={34} /></span>
                   <span className="habit-main">
-                    <span className="habit-line">
-                      <span className="task-title">{h.name}</span>
-                      <Streak n={s?.current ?? 0} />
-                    </span>
+                    <HabitName name={h.name} streak={s?.current ?? 0} />
                     <span className="small muted">{about(h)}</span>
                   </span>
                   {!sorting && <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={18} />}
@@ -287,6 +282,11 @@ export function HabitsView() {
           )}
         </section>
       )}
+
+      <button type="button" className="fab" onClick={() => add()}>
+        <Icon name="plus" size={20} stroke={2.2} />
+        {t("habitNew")}
+      </button>
 
       {editing && (
         <HabitSheet

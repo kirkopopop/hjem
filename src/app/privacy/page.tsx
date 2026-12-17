@@ -1,12 +1,14 @@
+import { Logo } from "@/components/Icon";
+
 export const metadata = { title: "Privacy · hjem" };
 
 export default function PrivacyPage() {
   return (
     <main className="auth-wrap" style={{ justifyContent: "flex-start", maxWidth: 680 }}>
-      <span className="logo" style={{ marginBottom: 20 }}>
-        hjem<span className="logo-dot">.</span>
-      </span>
-      <article className="card stack" style={{ lineHeight: 1.55 }}>
+      <div style={{ marginBottom: 26 }}>
+        <Logo size={34} />
+      </div>
+      <article className="card stack legal" style={{ lineHeight: 1.55 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800 }}>Privacy policy</h1>
         <p className="small" style={{ margin: 0 }}>Last updated: 17 December 2026</p>
         <p style={{ margin: 0 }}>

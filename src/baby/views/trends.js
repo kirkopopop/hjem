@@ -19,6 +19,8 @@ const delta = (a, b, unit = '', d = 1, invert = false) => {
   const x = a - b; if (Math.abs(x) < 10 ** -d / 2) return 'same as before';
   return `${x > 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}${unit} vs previous${invert ? '' : ''}`;
 };
+// Keeps a number and its unit on one line.
+const nb = s => String(s ?? '').replace(/(\d) (?=(h|ml|min|pts|g)\b)/g, '$1\u00a0').replace(/(\d)–(?=\d)/g, '$1\u2060–\u2060');
 const hDelta = (a, b) => { if (a == null || b == null) return ''; const m = Math.round((a - b) * 60); return !m ? 'same as before' : `${Math.abs(m)} min ${m > 0 ? 'later' : 'earlier'} than before`; };
 
 export function render(root) {
@@ -48,7 +50,7 @@ export function render(root) {
 }
 
 // ---------------- overview ----------------
-function kpiTile(label, val, unit, d) { return `<div class="kpi"><div class="label">${esc(label)}</div><div class="val">${val}<small>${esc(unit)}</small></div><div class="delta">${esc(d || '')}</div></div>`; }
+function kpiTile(label, val, unit, d) { return `<div class="kpi"><div class="label">${esc(label)}</div><div class="val">${val}<small>${esc(unit)}</small></div><div class="delta">${esc(nb(d))}</div></div>`; }
 function overview(m, st, prev) {
   const sc = scorecard(m, st);
   // What changed against the period before, shown on the row it belongs to.
@@ -59,9 +61,9 @@ function overview(m, st, prev) {
   };
   // The line under the date range says what these compare with, so each row doesn't have to.
   const brief = s => s.replace(/ (vs previous|than before|as before)$/, '');
-  const row = r => `<div class="item"><b>${esc(r.label)}</b><span class="now num">${esc(r.now)}</span>${r.g ? gauge(r.g, r.status) : ''}<span class="aim">Target ${esc(r.target)}${change[r.label] ? ` · ${esc(brief(change[r.label]))}` : ''}</span><span class="${r.status === 'good' ? 'sr' : `verdict is-${r.status}`}">${esc(r.txt)}</span></div>`;
+  const row = r => `<div class="item"><b>${esc(r.label)}</b><span class="now num">${esc(r.now)}</span>${r.g ? gauge(r.g, r.status) : ''}<span class="aim">Target ${esc(nb(r.target))}${change[r.label] ? ` · ${esc(nb(brief(change[r.label])))}` : ''}</span><span class="${r.status === 'good' ? 'sr' : `verdict is-${r.status}`}">${esc(r.txt)}</span></div>`;
   const group = (title, p, extra = '') => `<div class="panel score"><h3>${pic(p, 30)}${title}</h3>${sc.rows.filter(r => r.group === title).map(row).join('')}${extra}</div>`;
-  const plain = (label, now, was) => `<div class="item"><b>${label}</b><span class="now num">${now}</span><span class="aim">${esc(brief(was || ''))}</span></div>`;
+  const plain = (label, now, was) => `<div class="item"><b>${label}</b><span class="now num">${now}</span><span class="aim">${esc(nb(brief(was || '')))}</span></div>`;
   const t = sc.t;
   return `
     <section><div class="sec-head"><h2>Targets</h2><p>For ${t.napsBasis} nap${t.napsBasis === 1 ? '' : 's'} a day. Change them in Settings.</p></div>

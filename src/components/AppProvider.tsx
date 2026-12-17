@@ -74,7 +74,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Problems and undo offers stay up long enough to read and act on.
       const ms = o.ms ?? (o.undo ? 5000 : tone === "error" ? 4500 : 2400);
       const id = ++toastId.current;
-      setToasts((list) => [...list.filter((x) => x.undo || x.tone === "error"), { id, msg, tone, undo: o.undo }].slice(-3));
+      setToasts((list) => [...list.filter((x) => x.undo || (x.tone === "error" && x.msg !== msg)), { id, msg, tone, undo: o.undo }].slice(-3));
       setTimeout(() => dismissToast(id), ms);
     },
     [dismissToast],

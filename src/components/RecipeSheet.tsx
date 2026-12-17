@@ -118,8 +118,7 @@ export function RecipeSheet({ recipe, onClose, onPlan }: { recipe: Recipe | null
           </div>
           <label className="field">
             <span>{t("cookTime")}</span>
-            <input className="input" inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="25" aria-describedby={`${titleId}-min`} />
-            <small id={`${titleId}-min`} className="small muted">min</small>
+            <input className="input" inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="25" />
           </label>
           <label className="field">
             <span>{t("mealType")}</span>

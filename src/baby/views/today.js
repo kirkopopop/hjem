@@ -35,7 +35,7 @@ export function render(root) {
       <div><div class="big">${from ? dur(now - from) : '–'}</div>
         <div class="hero-sub">${doing}${from ? ` since ${hhmm(from)}` : ''}</div>
         ${!r && nx ? `<div class="hero-next">${nx.what} ${late ? 'was due' : 'around'} <b class="num">${hhmm(nx.at)}</b></div>` : ''}</div></div>
-    ${r ? `<button class="btn big light" data-act="stop">Woke up</button>` : `<button class="btn big light" data-act="start">${ICON.sleep}Start sleep</button>`}</div>`;
+    ${r ? `<button class="btn light" data-act="stop">Woke up</button>` : `<button class="btn light" data-act="start">${ICON.sleep}Start sleep</button>`}</div>`;
   const lb = cur.lastBottle, ls = cur.lastSolid;
   const fact = (p, label, when, more) => `<div>${pic(p, 42)}<span><span class="l">${label}</span><span class="v">${when}</span><span class="x">${more}</span></span></div>`;
   const since = `<div class="since">

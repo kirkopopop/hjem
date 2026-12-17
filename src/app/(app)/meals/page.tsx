@@ -473,11 +473,10 @@ function Recipes({
   return (
     <>
       <div className="row" style={{ marginBottom: 10 }}>
-        <input className="input grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchRecipes")} aria-label={t("searchRecipes")} />
-        <button type="button" className="btn" onClick={onNew}>
-          <Icon name="plus" size={18} stroke={2.2} />
-          {t("newRecipe")}
-        </button>
+        <label className="search-field grow">
+          <Icon name="search" size={18} />
+          <input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchRecipes")} aria-label={t("searchRecipes")} />
+        </label>
       </div>
       <div className="chips-row" role="group" aria-label={t("recipes")}>
         {FILTERS.map(([f, label]) => (
@@ -527,6 +526,10 @@ function Recipes({
           {t("addPlatesRecipes")}
         </button>
       )}
+      <button type="button" className="fab" onClick={onNew}>
+        <Icon name="plus" size={20} stroke={2.2} />
+        {t("newRecipe")}
+      </button>
     </>
   );
 }
@@ -718,7 +721,7 @@ function Groceries({
             )}
             <label className="row" style={{ gap: 8 }}>
               <span className="muted">{t("category")}</span>
-              <select className="select" style={{ minHeight: 38, width: "auto" }} value={category} onChange={(e) => setPicked(e.target.value as GroceryCategory)}>
+              <select className="select" style={{ minHeight: 44, width: "auto" }} value={category} onChange={(e) => setPicked(e.target.value as GroceryCategory)}>
                 {CATEGORY_ORDER.map((c) => (
                   <option key={c} value={c}>
                     {label(c)}

@@ -149,7 +149,7 @@ export default function SettingsPage() {
           <span className="set-text">
             <span className="set-title">{t("navBadges")}</span>
           </span>
-          <span className="set-chevron" aria-hidden="true">›</span>
+          <Icon name="chevronRight" size={18} />
         </Link>
 
         <section className="card stack" aria-labelledby="look-h">
@@ -226,7 +226,7 @@ export default function SettingsPage() {
             ))}
           </ul>
           <div className="account-block stack" style={{ gap: 10 }}>
-          <h3 id="invite-h" style={{ fontSize: 15, fontWeight: 800 }}>{t("invite")}</h3>
+          <h3 id="invite-h" style={{ fontSize: 15, fontWeight: 700 }}>{t("invite")}</h3>
           {code ? (
             <div className="stack invite-box">
               <p className="small" style={{ margin: 0 }}>{t("inviteLead")}</p>

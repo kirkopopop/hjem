@@ -104,7 +104,7 @@ export function TimeGrid({
       const el = scroller.current;
       if (!el) return;
       const h = new Date().getHours();
-      el.scrollTop = Math.max(0, showsToday ? Math.max(firstHour, h - 1) : firstHour) * hourH;
+      el.scrollTop = Math.max(0, showsToday ? Math.max(firstHour, h - 1) : firstHour) * hourH - 10; // the first hour's label sits across its line
     });
     return () => cancelAnimationFrame(id);
   }, [daysKey, hourH, showsToday, firstHour]);
@@ -191,7 +191,13 @@ export function TimeGrid({
               {timed.map((p) => {
                 const c = calendars.get(p.e.calendar_id)?.color ?? "#8a9693";
                 const height = ((p.endMin - p.startMin) / 60) * hourH;
-                const roomy = height >= 34;
+                // Whole lines only: the time needs a title line above it, and the title ends where it starts.
+                const day = days.length === 1;
+                const roomy = height >= (day ? 49 : 42);
+                const place = day && height >= 68 && p.e.location;
+                const lines = Math.max(1, Math.floor((height - (day ? 14 : 10) - (roomy ? (day ? 18 : 17) : 0) - (place ? 18 : 0)) / (day ? 17 : 14.4)));
+                // The week on a phone has smaller type, so more lines fit (see .tg-ev-title).
+                const phoneLines = Math.max(1, Math.floor((height - 7 - (roomy ? 12 : 0)) / 12));
                 const pic = days.length === 1 && p.cols <= 2 && height >= 50 ? eventPic(p.e.title) : null;
                 const until = days.length === 1 ? `–${fmtTime(p.e.ends_at, locale)}` : "";
                 return (
@@ -211,9 +217,9 @@ export function TimeGrid({
                     } as React.CSSProperties}
                   >
                     <span className="tg-ev-text">
-                      <span className="tg-ev-title">{p.e.title || "—"}</span>
+                      <span className="tg-ev-title" style={{ "--lines": lines, "--phone-lines": phoneLines } as React.CSSProperties}>{p.e.title || "—"}</span>
                       {roomy && <span className="tg-ev-time">{fmtTime(p.e.starts_at, locale)}{until}</span>}
-                      {days.length === 1 && height >= 66 && p.e.location && <span className="tg-ev-time">{p.e.location}</span>}
+                      {place && <span className="tg-ev-time">{p.e.location}</span>}
                     </span>
                     {pic && <Pic name={pic} size={40} />}
                   </a>

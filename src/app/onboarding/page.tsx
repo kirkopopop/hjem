@@ -14,7 +14,7 @@ export default function OnboardingPage() {
   const [code, setCode] = useState("");
   const [asDevice, setAsDevice] = useState(false);
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ form: "create" | "join"; msg: string } | null>(null);
 
   useEffect(() => {
     const c = new URLSearchParams(window.location.search).get("code");
@@ -35,7 +35,7 @@ export default function OnboardingPage() {
     setError(null);
     const { error } = await supabase().rpc("create_household", { p_name: name.trim() || t("defaultHouseholdName") });
     if (error) {
-      setError(error.message);
+      setError({ form: "create", msg: error.message });
       setBusy(null);
       return;
     }
@@ -48,7 +48,7 @@ export default function OnboardingPage() {
     setError(null);
     const { error } = await supabase().rpc("join_household", { p_code: code.trim(), p_as_device: asDevice });
     if (error) {
-      setError(error.message);
+      setError({ form: "join", msg: error.message });
       setBusy(null);
       return;
     }
@@ -81,8 +81,6 @@ export default function OnboardingPage() {
       <h1 className="page-title">{t("welcome", { name: profile?.display_name ?? "" })}</h1>
       <p className="lead" style={{ marginTop: 6 }}>{t("onboardingLead")}</p>
 
-      {error && <p className="error" role="alert" style={{ marginBottom: 12 }}>{error}</p>}
-
       <form className="card stack stagger" onSubmit={join} style={{ marginBottom: 14 }}>
         <h2 className="card-title">
           <span className="set-ico"><Icon name="people" size={18} /></span>
@@ -113,6 +111,7 @@ export default function OnboardingPage() {
             <span className="small muted">{t("wallDisplayHint")}</span>
           </span>
         </label>
+        {error?.form === "join" && <p className="error" role="alert">{error.msg}</p>}
         <button className="btn block" type="submit" disabled={busy !== null}>
           {busy === "join" ? t("working") : t("join")}
         </button>
@@ -127,6 +126,7 @@ export default function OnboardingPage() {
           <span>{t("householdName")}</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("defaultHouseholdName")} maxLength={60} />
         </label>
+        {error?.form === "create" && <p className="error" role="alert">{error.msg}</p>}
         <button className="btn secondary block" type="submit" disabled={busy !== null}>
           {busy === "create" ? t("working") : t("create")}
         </button>

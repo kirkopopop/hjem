@@ -17,7 +17,7 @@ export function HabitIcon({ icon, size }: { icon: string; size: number }) {
 }
 
 /** The streak, once there is one worth showing. */
-export function Streak({ n }: { n: number }) {
+function Streak({ n }: { n: number }) {
   const { t } = useApp();
   if (n < 2) return null;
   return (
@@ -25,6 +25,21 @@ export function Streak({ n }: { n: number }) {
       <Icon name="flame" size={14} stroke={2.2} />
       <span aria-hidden="true">{n}</span>
       <span className="sr-only">{t("streakDays", { n })}</span>
+    </span>
+  );
+}
+
+/** A habit's name and streak: the streak never wraps onto a line of its own, unless the last word is very long. */
+export function HabitName({ name, streak }: { name: string; streak: number }) {
+  const cut = name.lastIndexOf(" ") + 1;
+  const last = name.slice(cut);
+  return (
+    <span className="habit-line task-title">
+      {name.slice(0, cut)}
+      <span className={last.length <= 8 ? "habit-end" : undefined}>
+        {last}
+        <Streak n={streak} />
+      </span>
     </span>
   );
 }
@@ -71,10 +86,7 @@ export function HabitRow({ row, act, now, onNote }: { row: HabitDay; act: Act; n
         </ProgressRing>
       </span>
       <div className="habit-main">
-        <span className="habit-line">
-          <span className="task-title">{name}</span>
-          <Streak n={row.streak} />
-        </span>
+        <HabitName name={name} streak={row.streak} />
         <span className="small muted" aria-live="polite">{status()}</span>
         {row.note && <span className="small habit-note">{row.note}</span>}
         {slipped && !row.note && onNote && (
