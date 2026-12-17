@@ -3,10 +3,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import * as z from "zod";
 import { guessCategory } from "@/lib/grocery";
+import { scheduleOf, type Habit, type HabitDay } from "@/lib/habits";
 import {
   addDays,
   compactEvent,
   dayBounds,
+  findHabit,
+  habitOut,
   localDate,
   mondayOf,
   nameOf,
@@ -18,7 +21,7 @@ import {
 
 // hjem's tools for Claude. Every call runs as the signed-in person through RLS, so
 // Claude sees and changes exactly what they could in the app: their household only,
-// and nobody else's private tasks or wishes. Calendar is deliberately absent (the
+// and nobody else's private tasks, wishes or habits. Calendar is deliberately absent (the
 // Google Calendar connector covers it). Results are compact JSON.
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
@@ -577,6 +580,106 @@ export function buildServer(sb: SupabaseClient, userId: string) {
         wish = w?.length ? "marked bought" : `wish ${a.from_wish_id} not found; purchase saved anyway`;
       }
       return ok(drop({ ...data, wish }));
+    }),
+  );
+
+  // ───────────────────────── Habits (the caller's own) ─────────────────────────
+
+  const HABIT_DAY = DATE.optional().describe("Default today, by the clock of the phone last used with hjem");
+
+  server.registerTool(
+    "list_habits",
+    {
+      title: "List my habits",
+      description:
+        "Your personal daily habits (private to you; not the household's tasks): type, target, days, whether paused, current and best streak. For today's progress use get_habits_today.",
+      inputSchema: { include_archived: z.boolean().optional() },
+      annotations: { readOnlyHint: true },
+    },
+    withCtx(async ({ include_archived }) => {
+      let q = sb.from("habits").select("*").order("position").order("created_at");
+      if (!include_archived) q = q.is("archived_at", null);
+      const [{ data, error }, streaks] = await Promise.all([q, sb.rpc("habit_streaks", { p_user: userId })]);
+      if (error ?? streaks.error) return fail((error ?? streaks.error)!.message);
+      const by = new Map((streaks.data as { habit_id: string; current: number; best: number }[]).map((s) => [s.habit_id, s]));
+      return ok(
+        (data as Habit[]).map((h) =>
+          drop({
+            id: h.id,
+            name: h.name,
+            type: h.kind,
+            target: h.kind === "count" ? `${h.target} ${h.unit}`.trim() : undefined,
+            one_tap: h.kind === "count" && h.step > 1 ? h.step : undefined,
+            doses: h.kind === "check" && h.doses.length > 1 ? h.doses.map((d, i) => [d.label || `Dose ${i + 1}`, d.time].filter(Boolean).join(" ")) : undefined,
+            days: scheduleOf(h.days) ?? "every day",
+            paused: !!h.paused_at,
+            archived: !!h.archived_at,
+            streak: by.get(h.id)?.current ?? 0,
+            best_streak: by.get(h.id)?.best ?? 0,
+          }),
+        ),
+      );
+    }),
+  );
+
+  server.registerTool(
+    "get_habits_today",
+    {
+      title: "Get my habits today",
+      description: "Your habits scheduled for a day (default today) with progress, what is left, and streaks.",
+      inputSchema: { date: HABIT_DAY },
+      annotations: { readOnlyHint: true },
+    },
+    withCtx(async ({ date }) => {
+      const { data, error } = await sb.rpc("habits_today", { p_day: date ?? null });
+      if (error) return fail(error.message);
+      return ok((data as HabitDay[]).map((r) => drop(habitOut(r))));
+    }),
+  );
+
+  server.registerTool(
+    "log_habit",
+    {
+      title: "Log a habit",
+      description:
+        'Log one of your own habits. increment: add to a count habit ("log 2 glasses of water" = habit "water", amount 2). check: tick a yes/no habit, one dose per call. slip: log a slip on an "avoid" habit. undo: increment takes the amount away, check unticks, slip removes the slip. Returns the new progress.',
+      inputSchema: {
+        habit: z.string().min(1).describe("Name (part of it is enough) or id"),
+        action: z.enum(["increment", "check", "slip"]),
+        amount: z.number().int().min(1).max(100000).optional().describe("increment only, in the habit's unit. Default: one tap's worth"),
+        dose: z.string().optional().describe('check only: which dose, by name or time ("Evening", "20:00"). Default: the next one not taken'),
+        undo: z.boolean().optional(),
+        note: z.string().max(300).optional(),
+        date: HABIT_DAY,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    withCtx(async (a) => {
+      const { data, error } = await sb.rpc("habits_today", { p_day: a.date ?? null, p_all: true });
+      if (error) return fail(error.message);
+      if (a.date && !data.length) return fail(`No habits on ${a.date}: it is in the future, or before your first habit began.`);
+      const hit = findHabit(a.habit, data as HabitDay[]);
+      if ("error" in hit) return fail(hit.error);
+      const h = hit.habit;
+      const fits = { count: "increment", check: "check", avoid: "slip" } as const;
+      if (a.action !== fits[h.kind]) return fail(`"${h.name}" is logged with action "${fits[h.kind]}".`);
+      let dose: string | null = null;
+      if (a.dose) {
+        const want = a.dose.trim().toLowerCase();
+        const i = h.doses.findIndex((d, n) => [d.id, d.label.toLowerCase(), d.time, `dose ${n + 1}`].includes(want) && want !== "");
+        if (i < 0) return fail(`"${h.name}" has no dose "${a.dose}".`);
+        dose = h.doses[i].id;
+      }
+      const saved = await sb.rpc("log_habit", {
+        p_habit_id: h.id,
+        p_action: a.action === "increment" ? "add" : a.action === "check" ? (a.undo ? "uncheck" : "check") : a.undo ? "clear" : "slip",
+        p_amount: a.action === "increment" ? (a.amount ?? h.step) * (a.undo ? -1 : 1) : null,
+        p_dose: dose,
+        p_day: h.day,
+        p_note: a.note ?? null,
+      });
+      if (saved.error) return fail(saved.error.message);
+      return ok(drop(habitOut(saved.data as HabitDay)));
     }),
   );
 

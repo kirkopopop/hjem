@@ -1,6 +1,8 @@
 // Pure helpers for the connector: dates in the household's timezone, resolving
 // "me" / "Tanya" / "household" to ids, and compact baby-day summaries. No I/O here.
 
+import type { HabitDay } from "@/lib/habits";
+
 export type Member = { id: string; name: string };
 
 /** YYYY-MM-DD for an instant, as the wall calendar in `tz` shows it. */
@@ -165,4 +167,34 @@ export function summarizeDay(events: BabyEvent[], date: string, tz: string, now:
   sum.foods = [...foods];
   // Drop zero/empty fields so the JSON stays short.
   return Object.fromEntries(Object.entries(sum).filter(([, v]) => (Array.isArray(v) ? v.length : v !== 0)));
+}
+
+/** A habit by id or name; part of the name will do if it fits only one. */
+export function findHabit(input: string, habits: HabitDay[]): { habit: HabitDay } | { error: string } {
+  const v = input.trim().toLowerCase();
+  const exact = habits.filter((h) => h.id === v || h.name.toLowerCase() === v);
+  const hits = exact.length ? exact : habits.filter((h) => v && (h.name.toLowerCase().includes(v) || v.includes(h.name.toLowerCase())));
+  if (hits.length === 1) return { habit: hits[0] };
+  const names = (hits.length ? hits : habits).map((h) => (hits.length ? `"${h.name}" (${h.id})` : `"${h.name}"`)).join(", ");
+  if (hits.length) return { error: `"${input}" fits more than one habit: ${names}.` };
+  return { error: habits.length ? `No habit called "${input}". Yours: ${names}.` : "You have no habits yet. Add them in the app, under Tasks → My habits." };
+}
+
+/** One habit's day, for Claude. "clean" is an avoid habit without a slip. */
+export function habitOut(h: HabitDay) {
+  const several = h.kind === "check" && h.doses.length > 1;
+  const doses = several ? h.doses.map((d, i) => ({ dose: d.label || `Dose ${i + 1}`, time: d.time || undefined, done: h.doses_done.includes(d.id) })) : undefined;
+  return {
+    id: h.id,
+    name: h.name,
+    type: h.kind,
+    date: h.day,
+    status: h.kind === "avoid" ? (h.amount > 0 ? "slipped" : "clean") : h.state === "done" ? "done" : "not done",
+    progress: h.kind === "count" ? `${h.amount} of ${h.target} ${h.unit}`.trim() : several ? `${h.amount} of ${h.target}` : undefined,
+    doses,
+    day_off: h.state === "off",
+    note: h.note,
+    streak: h.streak,
+    best_streak: h.best_streak,
+  };
 }

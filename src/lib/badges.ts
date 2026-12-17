@@ -8,6 +8,8 @@ export type BadgeDef = {
   icon: string;
   metric?: Metric;
   target?: number;
+  /** Only its owner ever sees it (enforced by the badges policy in the database: keys starting with "habit_"). */
+  private?: boolean;
 };
 
 // Thresholds here must match the database triggers that award badges.
@@ -33,6 +35,9 @@ export const BADGES: BadgeDef[] = [
   { key: "chef_20", scope: "me", icon: "pan", metric: "myCooked", target: 20 },
   { key: "shopper", scope: "me", icon: "cart", metric: "myTicked", target: 25 },
   { key: "wish_granted", scope: "me", icon: "gift" },
+  { key: "habit_first", scope: "me", icon: "check", private: true },
+  { key: "habit_streak_7", scope: "me", icon: "flame", private: true },
+  { key: "habit_streak_30", scope: "me", icon: "flame", private: true },
 ];
 
 export const badgeName = (key: string) => `b_${key}` as Key;

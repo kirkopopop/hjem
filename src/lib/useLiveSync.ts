@@ -10,12 +10,15 @@ import { supabase } from "@/lib/supabase/client";
  *
  *   useLiveSync(hid, "tasks", { tasks: loadTasks });
  *   useLiveSync(hid, "meals", { meals: loadMeals, grocery_items: loadItems });
+ *
+ * Tables that belong to one person are followed by their user id instead:
+ *   useLiveSync(userId, "habits", { habits: load }, { column: "user_id" });
  */
 export function useLiveSync(
-  householdId: string | undefined,
+  ownerId: string | null | undefined,
   channel: string,
   handlers: Record<string, () => unknown>,
-  { delay = 150, onReturn = true }: { delay?: number; onReturn?: boolean } = {},
+  { delay = 150, onReturn = true, column = "household_id" }: { delay?: number; onReturn?: boolean; column?: "household_id" | "user_id" } = {},
 ) {
   // Latest handlers without resubscribing every render.
   const latest = useRef(handlers);
@@ -25,7 +28,7 @@ export function useLiveSync(
   const tables = Object.keys(handlers).sort().join(",");
 
   useEffect(() => {
-    if (!householdId) return;
+    if (!ownerId) return;
     const sb = supabase();
     // Keyed by loader, so two tables that share one loader still reload once.
     const timers = new Map<() => unknown, ReturnType<typeof setTimeout>>();
@@ -35,8 +38,8 @@ export function useLiveSync(
       clearTimeout(timers.get(run));
       timers.set(run, setTimeout(() => (latest.current[table] ?? run)(), delay));
     };
-    const filter = `household_id=eq.${householdId}`;
-    let ch = sb.channel(`${channel}-${householdId}`);
+    const filter = `${column}=eq.${ownerId}`;
+    let ch = sb.channel(`${channel}-${ownerId}`);
     for (const table of tables.split(",")) {
       ch = ch.on("postgres_changes", { event: "*", schema: "public", table, filter }, () => schedule(table));
     }
@@ -50,5 +53,5 @@ export function useLiveSync(
       document.removeEventListener("visibilitychange", onVisible);
       sb.removeChannel(ch);
     };
-  }, [householdId, channel, tables, delay, onReturn]);
+  }, [ownerId, channel, tables, delay, onReturn, column]);
 }

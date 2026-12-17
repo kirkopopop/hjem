@@ -31,7 +31,7 @@ describe("connector guards", () => {
   });
 
   it("only queries the household tables it is meant to", () => {
-    const allowed = new Set(["household_members", "households", "profiles", "tasks", "meals", "grocery_items", "wishlist_items", "purchases", "babies", "baby_events"]);
+    const allowed = new Set(["household_members", "households", "profiles", "tasks", "meals", "grocery_items", "wishlist_items", "purchases", "babies", "baby_events", "habits"]);
     const used = sources.flatMap(({ src }) => [...src.matchAll(/\.from\("([^"]+)"\)/g)].map((m) => m[1]));
     expect(used.length).toBeGreaterThan(10);
     expect(used.filter((t) => !allowed.has(t))).toEqual([]);

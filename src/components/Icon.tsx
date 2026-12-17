@@ -186,6 +186,18 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M5 15V5a2 2 0 0 1 2-2h10" />
     </>
   ),
+  edit: <path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19zM14 6.5l3.5 3.5" />,
+  minus: <path d="M5 12h14" />,
+  chevronDown: <path d="M5 9l7 7 7-7" />,
+  chevronUp: <path d="M5 15l7-7 7 7" />,
+  pause: <path d="M9 5v14M15 5v14" />,
+  play: <path d="M7 4.5l12 7.5-12 7.5z" />,
+  archive: (
+    <>
+      <rect x="3" y="4" width="18" height="5" rx="1.5" />
+      <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" />
+    </>
+  ),
   // Devices with a cleaning schedule
   drop: <path d="M12 3.5c3.5 4 5.6 6.9 5.6 10.1a5.6 5.6 0 0 1-11.2 0c0-3.2 2.1-6.1 5.6-10.1zM9.4 14a2.7 2.7 0 0 0 2.4 2.6" />,
   paw: (

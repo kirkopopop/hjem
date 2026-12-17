@@ -8,6 +8,7 @@ import { Avatar, Icon } from "@/components/Icon";
 import { EventRow } from "@/components/EventRow";
 import { BabyCard } from "@/components/BabyCard";
 import { CleaningCard, useCleaning } from "@/components/CleaningCard";
+import { HabitCard } from "@/components/HabitCard";
 import { WhoPicker } from "@/components/WhoPicker";
 import { EmptyState, ProgressRing, SkeletonRows } from "@/components/ui";
 import { HomeScene } from "@/components/HomeScene";
@@ -202,6 +203,7 @@ export default function HomePage() {
           <CleaningCard {...cleaning} today={today} />
         </div>
         <div className="home-col">
+          {!isDevice && <HabitCard today={today} now={now} />}
           {showTasks && (
             <section className="card home-card" aria-labelledby="h-tasks">
               <div className="card-head">

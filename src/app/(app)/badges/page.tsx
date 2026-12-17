@@ -69,7 +69,15 @@ export default function BadgesPage() {
             </span>
           </ProgressRing>
         </span>
-        <span className="badge-name">{t(badgeName(def.key))}</span>
+        <span className="badge-name">
+          {t(badgeName(def.key))}
+          {def.private && (
+            <span className="badge-lock" title={t("onlyYou")}>
+              <Icon name="lock" size={12} stroke={2.4} />
+              <span className="sr-only">{t("onlyYou")}</span>
+            </span>
+          )}
+        </span>
         <span className="badge-desc">{t(badgeDesc(def.key))}</span>
         {row ? (
           <span className="badge-foot">
@@ -83,8 +91,10 @@ export default function BadgesPage() {
     );
   }
 
+  // The wall tablet is on show to everyone, so private milestones are not even listed there.
+  const isDevice = members.find((m) => m.user_id === userId)?.role === "device";
   const together = BADGES.filter((b) => b.scope === "together");
-  const personal = BADGES.filter((b) => b.scope === "me");
+  const personal = BADGES.filter((b) => b.scope === "me" && !(b.private && isDevice));
   const me = members.find((m) => m.user_id === userId);
   const others = members.filter((m) => m.user_id !== userId && m.role !== "device");
 

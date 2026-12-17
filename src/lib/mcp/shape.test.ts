@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addDays, compactEvent, dayBounds, localDate, mondayOf, resolvePerson, summarizeDay, type BabyEvent } from "./shape";
+import { addDays, compactEvent, dayBounds, findHabit, habitOut, localDate, mondayOf, resolvePerson, summarizeDay, type BabyEvent } from "./shape";
+import type { HabitDay } from "@/lib/habits";
 
 const TZ = "Europe/Copenhagen";
 const members = [
@@ -114,5 +115,30 @@ describe("baby day summary", () => {
       kind: "sleep:nap",
       ongoing: true,
     });
+  });
+});
+
+describe("habits", () => {
+  const h = (x: Partial<HabitDay>): HabitDay => ({
+    id: "1", name: "Water", icon: "pic:water", kind: "count", unit: "glasses", step: 1, target: 8, doses: [], position: 0,
+    day: "2026-12-17", state: "open", amount: 3, doses_done: [], note: null, streak: 2, best_streak: 5, ...x,
+  });
+  const list = [h({}), h({ id: "2", name: "Morning pills", kind: "check" }), h({ id: "3", name: "Evening pills", kind: "check" })];
+
+  it("finds one by part of its name, and asks when it is unclear", () => {
+    expect(findHabit("water", list)).toMatchObject({ habit: { id: "1" } });
+    expect(findHabit("glasses of water", list)).toMatchObject({ habit: { id: "1" } });
+    expect(findHabit("evening", list)).toMatchObject({ habit: { id: "3" } });
+    expect(findHabit("pills", list)).toMatchObject({ error: expect.stringContaining("more than one") });
+    expect(findHabit("run", list)).toMatchObject({ error: expect.stringContaining('"Water"') });
+    expect(findHabit("run", [])).toMatchObject({ error: expect.stringContaining("no habits yet") });
+  });
+
+  it("says where a habit stands", () => {
+    expect(habitOut(h({}))).toMatchObject({ status: "not done", progress: "3 of 8 glasses" });
+    expect(habitOut(h({ kind: "avoid", amount: 0 })).status).toBe("clean");
+    expect(habitOut(h({ kind: "avoid", amount: 1, state: "missed" })).status).toBe("slipped");
+    const two = h({ kind: "check", amount: 1, target: 2, doses: [{ id: "a", label: "Morning", time: "08:00" }, { id: "b", label: "", time: "" }], doses_done: ["a"] });
+    expect(habitOut(two).doses).toEqual([{ dose: "Morning", time: "08:00", done: true }, { dose: "Dose 2", time: undefined, done: false }]);
   });
 });

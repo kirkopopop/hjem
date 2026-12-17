@@ -8,7 +8,7 @@ export default function PrivacyPage() {
       </span>
       <article className="card stack" style={{ lineHeight: 1.55 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800 }}>Privacy policy</h1>
-        <p className="small" style={{ margin: 0 }}>Last updated: 4 November 2026</p>
+        <p className="small" style={{ margin: 0 }}>Last updated: 17 December 2026</p>
         <p style={{ margin: 0 }}>
           hjem is a private household app used by one family. It is not offered to the public.
         </p>
@@ -17,6 +17,10 @@ export default function PrivacyPage() {
           Your name, email address and the tasks, meals, grocery items and badges you create. If you connect Google Calendar,
           we store the list of your calendars and copies of their events for the next few months so they can be shown in the
           app, plus the access token Google provides.
+        </p>
+        <p style={{ margin: 0 }}>
+          Personal habits, your check-ins and notes on them, and the time zone of your device are stored too. Only you can see
+          them in the app; other members of your household cannot.
         </p>
         <h2 style={{ fontSize: 18 }}>How Google data is used</h2>
         <p style={{ margin: 0 }}>
