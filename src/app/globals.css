@@ -1511,3 +1511,103 @@ a.file-name { color: var(--accent-ink); text-decoration: underline; text-underli
 
 /* ---------- Tasks ---------- */
 .board-hint[hidden] { display: none; }
+.tasks-view { width: 270px; max-width: 100%; }
+@media (max-width: 520px) { .tasks-view { width: 100%; } }
+
+/* ---------- Habits: the Home card and My habits ---------- */
+.card-head.habit-head { color: var(--ink); text-decoration: none; padding: 0; border-radius: var(--radius-sm); }
+.card-head.habit-head:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+.habit-head > svg, .habit-lock { color: var(--muted); flex-shrink: 0; }
+.habit-lock { display: inline-flex; }
+.habit-head .grow { display: flex; flex-direction: column; }
+.habit-invite { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; padding: 14px 18px; }
+.habit-invite .grow { display: flex; flex-direction: column; gap: 2px; }
+.habit-invite > svg { color: var(--muted); flex-shrink: 0; }
+.habit-emoji { line-height: 1; display: inline-flex; }
+.habit-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.habit-line { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
+.habit-line .task-title { overflow-wrap: anywhere; }
+.habit.is-done .task-title { color: var(--ink-2); }
+.habit-streak { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 650; color: var(--warm); font-variant-numeric: tabular-nums; }
+.habit-due { color: color-mix(in srgb, var(--gold) 45%, var(--ink)); font-weight: 600; }
+.habit-note { color: var(--ink-2); overflow-wrap: anywhere; }
+.order-reset.habit-add-note { padding: 4px 0; font-size: 13px; }
+.habit-count { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.habit-minus { color: var(--muted); }
+.habit-plus { min-width: 60px; min-height: 44px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.check.habit-check { width: 36px; height: 36px; margin: 0 4px; }
+.habit.has-doses { flex-wrap: wrap; }
+.habit-doses { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.dose {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px 0 9px; border-radius: 999px;
+  border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 600;
+  transition: background-color var(--dur-2), border-color var(--dur-2), transform var(--dur-1) var(--ease-out);
+}
+.dose:active { transform: scale(0.96); }
+.dose-tick { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; }
+.dose.is-due { border-color: var(--gold); background: var(--gold-soft); }
+.dose.is-due .dose-tick { border-color: var(--gold); }
+.dose[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+.dose[aria-pressed="true"] .dose-tick { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.habits, .habits-top { display: flex; flex-direction: column; gap: 14px; }
+.habits-private { display: flex; align-items: center; gap: 6px; margin: -6px 2px 0; }
+.habits-bar { margin-top: 4px; }
+.habits-bar .section-label { margin: 0 2px; }
+.habit-when { width: 190px; }
+.habit-when.segmented button { min-height: 36px; font-size: 13px; }
+.habit-hint { margin: 0; line-height: 1.45; }
+.habit-tile { width: 46px; height: 46px; }
+.btn.habit-skip { padding: 0 8px; }
+.habit-pct { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.habit-week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.habit-week li { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.habit-week li[aria-current] { color: var(--accent-ink); font-weight: 700; }
+.habit-bar { width: 100%; max-width: 30px; height: 54px; border-radius: 8px; background: var(--line); display: flex; align-items: flex-end; overflow: hidden; }
+.habit-bar i { display: block; width: 100%; background: var(--accent); border-radius: 8px; transition: height var(--dur-3) var(--ease-out); }
+
+.habit-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.card.habit-card { padding: 10px 8px 10px 12px; border-radius: var(--radius); }
+.habit-card > .row { gap: 4px; }
+.habit-card .icon-btn:disabled { opacity: 0.3; }
+.habit-card.is-paused .pic-tile, .habit-card.is-paused .task-title { opacity: 0.6; }
+.habit-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--ink); border-radius: var(--radius-sm); }
+.habit-open > svg { color: var(--muted); flex-shrink: 0; }
+.habit-stats { display: flex; gap: 28px; margin: 14px 0 12px; }
+.habit-stats dt { font-size: 13px; font-weight: 500; color: var(--muted); }
+.habit-stats dd { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+.habit-stats b { font-size: 24px; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.habit-history { display: flex; flex-direction: column; gap: 12px; padding: 0 4px 4px 0; max-width: 460px; }
+
+/* A day: full colour when done, paler the less was reached, red for a slip, dashed for a day off */
+.heat-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.heat-weeks { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-template-columns: 14px; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.heat-day { font-size: 12px; font-weight: 500; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.heat {
+  aspect-ratio: 1; min-width: 0; padding: 0; border: 1.5px solid transparent; border-radius: 28%; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--accent) var(--share), var(--line)); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+}
+.heat:not(:disabled):hover { border-color: var(--ink-2); }
+.heat.is-done { background: var(--accent); color: var(--on-accent); }
+.heat.is-slip { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger-ink); }
+.heat.is-off { background: transparent; border: 1.5px dashed var(--line-strong); color: var(--muted); }
+.heat.is-none { background: transparent; color: var(--faint); }
+.heat.is-today { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+
+.habit-numbers { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 10px; align-items: end; }
+.dose-edit { display: flex; align-items: center; gap: 8px; }
+.dose-edit .input { flex: 1.3; min-width: 0; }
+.dose-edit .input[type="time"] { flex: 1; }
+.dose-add { align-self: flex-start; }
+.habit-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.habit-days button { min-height: 44px; padding: 0; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface); font-size: 13.5px; font-weight: 600; color: var(--muted); transition: background-color var(--dur-2), border-color var(--dur-2); }
+.habit-days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.habit-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+.habit-icons button { aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: 14px; background: var(--art-bg); display: inline-flex; align-items: center; justify-content: center; }
+.habit-icons button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.habit-emoji-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.habit-emoji-field .input { width: 72px; text-align: center; font-size: 20px; }
+.habit-actions { gap: 4px; }
+.habit-actions .btn.ghost { padding: 0 8px; gap: 5px; }
+.badge-lock { display: inline-flex; margin-left: 4px; color: var(--muted); vertical-align: -1px; }

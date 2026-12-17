@@ -54,7 +54,7 @@ async function call(name, args = {}) {
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "hjem-smoke", version: "1" } });
 const { tools } = await rpc("tools/list", {});
 const names = tools.map((t) => t.name).sort();
-check("tools/list", names.length === 14, names.join(", "));
+check("tools/list", names.length === 17, names.join(", "));
 check("no calendar tools", !names.some((n) => /calendar|event/i.test(n)));
 
 const hh = await call("get_household");
@@ -89,6 +89,14 @@ const w = await call("add_wish", { title: "[smoke] test wish", for: "me", privat
 check("add_wish (write)", !!w.id, w.error);
 const p = await call("log_purchase", { name: "[smoke] test purchase", purchased_on: "2026-12-01", price: 1, warranty_until: "2028-12-01", manual_url: "https://example.com/manual.pdf", from_wish_id: w.id });
 check("log_purchase (write)", !!p.id && p.wish === "marked bought", p.error ?? p.wish);
+
+// Habits: read only, so a run never touches your own streaks. Logging is covered by supabase/tests/habits.sql.
+const habits = await call("list_habits");
+check("list_habits (read)", Array.isArray(habits), `${habits.length} habits`);
+const due = await call("get_habits_today");
+check("get_habits_today (read)", Array.isArray(due), `${due.length} today`);
+const none = await call("log_habit", { habit: "[smoke] no such habit", action: "check" });
+check("log_habit refuses an unknown habit", !!none.error, none.error);
 
 // Baby: read-only.
 const today = await call("get_baby_today");
