@@ -10,7 +10,7 @@ import { PRIORITIES, REPEAT_PRESETS, formatRepeat, parseRepeat, repeatLabel, typ
 
 const isPreset = (r: string) => (REPEAT_PRESETS as readonly string[]).includes(r);
 
-export function TaskSheet({ task, onClose, initialStatus = "todo" }: { task: Task | null; onClose: () => void; initialStatus?: TaskStatus }) {
+export function TaskSheet({ task, onClose }: { task: Task | null; onClose: () => void }) {
   const { t, userId, household, members, confirm } = useApp();
   const isNew = !task;
   const titleId = useId();
@@ -29,7 +29,7 @@ export function TaskSheet({ task, onClose, initialStatus = "todo" }: { task: Tas
   const customNum = Math.round(Number(customN));
   const customOk = Number.isFinite(customNum) && customNum >= 1 && customNum <= 999;
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "medium");
-  const [status, setStatus] = useState<TaskStatus>(task?.status ?? initialStatus);
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? "todo");
   const [isPrivate, setIsPrivate] = useState<boolean>(task?.is_private ?? false);
   // The wall tablet only makes shared tasks; only the creator can change a task's privacy.
   const isDevice = members.find((m) => m.user_id === userId)?.role === "device";

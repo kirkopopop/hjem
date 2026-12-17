@@ -117,6 +117,9 @@ section{display:grid;gap:12px;margin-top:22px}
 @media (max-width:640px){.h-tools input[type=date]{width:100%}}
 .h-tools .chip-btn .pic{margin-left:-4px}
 .empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:14px}
+.failed{display:grid;justify-items:center;gap:6px;padding:30px 16px}
+.failed b{font-size:16px;color:var(--ink)}
+.failed .btn{margin-top:8px}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .avatar{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;font-size:13px;font-weight:700;color:#fff;flex:none}
 
@@ -282,7 +285,5 @@ tr:last-child td{border-bottom:0}
 .range:focus-visible{outline:none}
 .range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px color-mix(in srgb,var(--bottle) 30%,transparent)}
 .range-ticks{display:flex;justify-content:space-between;margin:-2px 2px 8px;font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.chip-btn[aria-pressed="true"]{background:var(--bottle);border-color:var(--bottle);color:#fff}
-.h-tools .chip-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 h1,h2,.big,.hero-big{font-variation-settings:"CRSV" 1}
 `;

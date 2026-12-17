@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { useApp } from "./AppProvider";
 import { HabitRow } from "./HabitRows";
 import { Icon } from "./Icon";
-import { SkeletonRows } from "./ui";
+import { LoadError, SkeletonRows } from "./ui";
 import { formatShortDate, localISODate } from "@/lib/dates";
 import { useCheckIn } from "@/lib/useHabits";
 
@@ -12,7 +12,7 @@ import { useCheckIn } from "@/lib/useHabits";
 export function HabitDaySheet({ habitId, day, onClose }: { habitId: string; day: string; onClose: () => void }) {
   const { t, locale } = useApp();
   const titleId = useId();
-  const { rows, act } = useCheckIn(day, { all: true });
+  const { rows, act, failed, reload } = useCheckIn(day, { all: true });
   const row = rows?.find((r) => r.id === habitId);
   const [note, setNote] = useState<string | null>(null);
 
@@ -44,6 +44,8 @@ export function HabitDaySheet({ habitId, day, onClose }: { habitId: string; day:
           <ul className="home-list">
             <HabitRow row={{ ...row, note: null }} act={act} now={null} />
           </ul>
+        ) : failed ? (
+          <LoadError compact onRetry={reload} />
         ) : (
           <SkeletonRows n={1} h={50} />
         )}

@@ -10,13 +10,12 @@ import { PicTile } from "./Pic";
 import { ProgressRing } from "./ui";
 import { dayProgress, type HabitDay } from "@/lib/habits";
 import { rememberView } from "@/lib/tasksView";
-import { useCheckIn } from "@/lib/useHabits";
+import type { useCheckIn } from "@/lib/useHabits";
 
 /** Home card: today's habits with one-tap check-in. Setup and history are behind the header. */
-export function HabitCard({ today, now }: { today: string; now: Date }) {
+export function HabitCard({ checkIn, now }: { checkIn: ReturnType<typeof useCheckIn>; now: Date }) {
   const { t, userId } = useApp();
-  // Paused and unscheduled ones are loaded too, only to tell "nothing today" from "no habits yet".
-  const { rows: all, act, settings, reload } = useCheckIn(today, { all: true });
+  const { rows: all, act, settings, reload } = checkIn;
   const [noting, setNoting] = useState<HabitDay | null>(null);
   if (!all || !settings) return null;
   const rows = all.filter((r) => r.state !== "off");

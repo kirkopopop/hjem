@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useApp } from "./AppProvider";
 import { HabitDaySheet } from "./HabitDaySheet";
-import { SkeletonRows } from "./ui";
+import { LoadError, SkeletonRows } from "./ui";
+import { useLoadState } from "@/lib/useLoadState";
 import { formatShortDate } from "@/lib/dates";
 import { historyCells, historyStart, weekdayName, type Cell, type DayState, type Habit } from "@/lib/habits";
 
@@ -12,7 +13,8 @@ const WEEK = [1, 2, 3, 4, 5, 6, 7];
 
 /** A habit's last 30 days or 12 weeks, one square per day. Tapping a day opens it for changes. */
 export function HabitHistory({ habit, today, tick, onChanged }: { habit: Habit; today: string; tick: number; onChanged: () => void }) {
-  const { t, locale, userId, fail } = useApp();
+  const { t, locale, userId } = useApp();
+  const { failed, settle } = useLoadState();
   const [range, setRange] = useState<"30d" | "12w">("30d");
   const [states, setStates] = useState<DayState[] | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -22,14 +24,14 @@ export function HabitHistory({ habit, today, tick, onChanged }: { habit: Habit; 
     const { data, error } = await supabase()
       .rpc("habit_day_states", { p_user: userId, p_from: historyStart("12w", today), p_to: today })
       .eq("habit_id", habit.id);
-    if (error) fail(error.message);
-    setStates((prev) => (error ? (prev ?? []) : ((data ?? []) as DayState[])));
-  }, [userId, habit.id, today, fail]);
+    if (settle(error)) setStates((data ?? []) as DayState[]);
+  }, [userId, habit.id, today, settle]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on opening and when something was logged
     load();
   }, [load, tick]);
 
+  if (failed) return <LoadError compact onRetry={load} />;
   if (!states) return <SkeletonRows n={2} h={60} />;
   const cells = historyCells(states, habit.kind, historyStart(range, today), today);
 

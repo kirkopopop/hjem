@@ -22,13 +22,14 @@ import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
 import { TaskSheet } from "@/components/TaskSheet";
 import { WhoPicker } from "@/components/WhoPicker";
-import { ProgressRing, Skeleton } from "@/components/ui";
+import { LoadError, ProgressRing, Skeleton } from "@/components/ui";
 import { PicTile } from "@/components/Pic";
 import { taskPic } from "@/lib/pics";
 import { daysFromToday, formatShortDate, startOfWeekISO } from "@/lib/dates";
 import type { Task, TaskStatus } from "@/lib/types";
 import { compareByPosition, repeatLabel } from "@/lib/tasks";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 
 const COLUMNS: TaskStatus[] = ["todo", "doing", "done"];
 const DONE_PREVIEW = 6;
@@ -49,8 +50,6 @@ function Column({
   status,
   title,
   count,
-  onAdd,
-  addLabel,
   empty,
   isTarget,
   children,
@@ -58,8 +57,6 @@ function Column({
   status: TaskStatus;
   title: string;
   count: number;
-  onAdd: (() => void) | null;
-  addLabel: string;
   empty: string | null;
   isTarget: boolean;
   children: React.ReactNode;
@@ -70,12 +67,6 @@ function Column({
       <div className="board-col-head">
         <h2>{title}</h2>
         <span className="col-count">{count}</span>
-        <span className="grow" />
-        {onAdd && (
-          <button type="button" className="icon-btn small" aria-label={addLabel} onClick={onAdd}>
-            <Icon name="plus" size={18} stroke={2.2} />
-          </button>
-        )}
       </div>
       {empty && <p className="drop-empty">{empty}</p>}
       <ul className="board-list">{children}</ul>
@@ -106,7 +97,7 @@ function Draggable({ task, className, children }: { task: Task; className: strin
 export function TaskBoard() {
   const { t, locale, userId, household, member, members, notify, fail, celebrate } = useApp();
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { loaded, failed, settle } = useLoadState();
   // The how-to-drag line is shown until it's dismissed once on this device.
   const [hintSeen, setHintSeen] = useState(true);
   useEffect(() => {
@@ -124,7 +115,6 @@ export function TaskBoard() {
   // Whose tasks to show: null = everyone, "unclaimed", or a member's user id.
   const [who, setWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<Task | null | "new">(null);
-  const [newStatus, setNewStatus] = useState<TaskStatus>("todo");
   const [picking, setPicking] = useState<Task | null>(null);
   const [dragging, setDragging] = useState<Task | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
@@ -152,9 +142,9 @@ export function TaskBoard() {
         .order("completed_at", { ascending: false })
         .limit(100),
     ]);
+    if (!settle(open.error ?? done.error)) return;
     setTasks([...(open.data ?? []), ...(done.data ?? [])] as Task[]);
-    setLoaded(true);
-  }, [hid]);
+  }, [hid, settle]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
@@ -412,6 +402,14 @@ export function TaskBoard() {
   const doneShown = showAllDone ? columns.done : columns.done.slice(0, DONE_PREVIEW);
   const doneHidden = columns.done.length - doneShown.length;
 
+  if (failed) {
+    return (
+      <div className="tasks-page">
+        <LoadError onRetry={loadTasks} />
+      </div>
+    );
+  }
+
   return (
     <div className="tasks-page">
       <div className="who-tabs" role="group" aria-label={t("assignee")}>
@@ -457,18 +455,8 @@ export function TaskBoard() {
               status={s}
               title={t(s)}
               count={columns[s].length}
-              addLabel={t("addTo", { column: t(s) })}
               empty={emptyFor(s)}
               isTarget={!!dragging && target?.status === s && dragging.status !== s}
-              // New tasks start in To do or Doing; Done fills up by finishing them.
-              onAdd={
-                s === "done"
-                  ? null
-                  : () => {
-                      setNewStatus(s);
-                      setEditing("new");
-                    }
-              }
             >
               {!loaded &&
                 [0, 1, 2].slice(0, s === "todo" ? 3 : 2).map((i) => (
@@ -499,10 +487,7 @@ export function TaskBoard() {
       <button
         type="button"
         className="fab"
-        onClick={() => {
-          setNewStatus("todo");
-          setEditing("new");
-        }}
+        onClick={() => setEditing("new")}
       >
         <Icon name="plus" size={20} stroke={2.2} />
         {t("newTask")}
@@ -522,7 +507,6 @@ export function TaskBoard() {
       {editing && (
         <TaskSheet
           task={editing === "new" ? null : editing}
-          initialStatus={newStatus}
           onClose={() => {
             setEditing(null);
             loadTasks();

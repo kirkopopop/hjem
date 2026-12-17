@@ -9,11 +9,12 @@ import { HabitIcon, HabitName, HabitRows } from "./HabitRows";
 import { HabitSheet } from "./HabitSheet";
 import { Icon } from "./Icon";
 import { ReminderRow } from "./ReminderRow";
-import { EmptyState, ProgressRing, SkeletonRows } from "./ui";
+import { EmptyState, LoadError, ProgressRing, SkeletonRows } from "./ui";
 import { addDays, formatWeekday, localISODate, mondayOf } from "@/lib/dates";
 import { TEMPLATES, scheduleOf, weekCompletion, weekdayName, type DayState, type Habit, type HabitDay, type HabitDraft } from "@/lib/habits";
 import { useCheckIn } from "@/lib/useHabits";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 
 type StreakRow = { habit_id: string; current: number; best: number };
 
@@ -25,6 +26,8 @@ export function HabitsView() {
   const [late, setLate] = useState(false);
   const day = late ? addDays(today, -1) : today;
 
+  const { failed, settle } = useLoadState();
+  const { failed: statsFailed, settle: settleStats } = useLoadState();
   const [habits, setHabits] = useState<Habit[] | null>(null);
   const [streaks, setStreaks] = useState<Map<string, StreakRow>>(new Map());
   const [week, setWeek] = useState<DayState[]>([]);
@@ -48,17 +51,15 @@ export function HabitsView() {
       sb.rpc("habit_streaks", { p_user: userId }),
       sb.rpc("habit_day_states", { p_user: userId, p_from: mondayOf(today), p_to: today }),
     ]);
-    const error = s.error ?? w.error;
-    if (error) return fail(error.message);
+    if (!settleStats(s.error ?? w.error)) return;
     setStreaks(new Map(((s.data ?? []) as StreakRow[]).map((x) => [x.habit_id, x])));
     setWeek((w.data ?? []) as DayState[]);
     setTick((n) => n + 1);
-  }, [userId, today, fail]);
+  }, [userId, today, settleStats]);
   const loadHabits = useCallback(async () => {
     const { data, error } = await supabase().from("habits").select("*").order("position").order("created_at");
-    if (error) fail(error.message);
-    setHabits((prev) => (error ? (prev ?? []) : ((data ?? []) as Habit[])));
-  }, [fail]);
+    if (settle(error)) setHabits((data ?? []) as Habit[]);
+  }, [settle]);
 
   const checkIn = useCheckIn(day, { onLogged: loadStats });
   useEffect(() => {
@@ -74,6 +75,7 @@ export function HabitsView() {
   }
   useLiveSync(userId, "my-habits", { habits: refresh, habit_logs: loadStats }, { column: "user_id" });
 
+  if (failed || statsFailed) return <LoadError onRetry={async () => { await Promise.all([loadHabits(), loadStats(), checkIn.reload()]); }} />;
   if (!habits) return <SkeletonRows n={4} h={64} />;
 
   const active = habits.filter((h) => !h.archived_at);
@@ -166,7 +168,9 @@ export function HabitsView() {
                 <button type="button" aria-pressed={!late} onClick={() => setLate(false)}>{t("today")}</button>
               </div>
             </div>
-            {checkIn.rows?.length === 0 ? (
+            {checkIn.failed ? (
+              <LoadError compact onRetry={checkIn.reload} />
+            ) : checkIn.rows?.length === 0 ? (
               <p className="small muted habit-hint">{t("habitsNothingOn")}</p>
             ) : (
               <HabitRows rows={checkIn.rows} act={checkIn.act} now={late ? null : now} onNote={setNoting} />

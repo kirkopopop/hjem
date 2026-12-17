@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase/client";
 import { useApp } from "@/components/AppProvider";
+import { useLoadState } from "./useLoadState";
 import { addDays, intlLocale, localISODate } from "./dates";
 import type { Locale } from "./i18n";
 import type { CalendarEvent, CalendarRow, GoogleAccount } from "./types";
@@ -19,7 +20,7 @@ export function useCalendarData(from: string, to: string) {
   const [calendars, setCalendars] = useState<CalendarRow[]>([]);
   const [accounts, setAccounts] = useState<GoogleAccount[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { loaded, failed, settle } = useLoadState(`${from}|${to}`);
   const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
@@ -40,11 +41,11 @@ export function useCalendarData(from: string, to: string) {
         .order("starts_at")
         .limit(1000),
     ]);
+    if (!settle(c.error ?? a.error ?? e.error)) return;
     setCalendars((c.data ?? []) as CalendarRow[]);
     setAccounts((a.data ?? []) as GoogleAccount[]);
     setEvents((e.data ?? []) as CalendarEvent[]);
-    setLoaded(true);
-  }, [hid, from, to]);
+  }, [hid, from, to, settle]);
 
   const sync = useCallback(
     async (force = false) => {
@@ -92,7 +93,7 @@ export function useCalendarData(from: string, to: string) {
     };
   }, [hid, from, load]);
 
-  return { calendars, accounts, events, loaded, syncing, sync, reload: load };
+  return { calendars, accounts, events, loaded, failed, syncing, sync, reload: load };
 }
 
 /** Events that fall on a given local date, all-day first, then by start time. */

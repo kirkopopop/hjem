@@ -10,6 +10,7 @@ export const state: {
   version: number; status: string; loaded: boolean; error: string | null; outbox: unknown[];
 };
 export function init(opts: { client: unknown; userId: string; householdId: string; role?: string | null; members: { id: string; name: string; color: string; role?: string }[] }): void;
+export function reload(): Promise<void>;
 export function setMembers(list: { id: string; name: string; color: string; role?: string }[]): void;
 export function onChange(fn: () => void): () => void;
 export function getVersion(): number;

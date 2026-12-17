@@ -31,7 +31,10 @@ export function render(root) {
   const byDay = new Map(keys.map(k => [k, []]));
   for (const e of ev) { const k = dayKey(e._s); if (byDay.has(k) && match(e)) byDay.get(k).push(e); }
   const first = ev[0] ? dayKey(ev[0]._s) : endKey;
-  const blocks = keys.map(k => {
+  // With nothing on any of the days, one message says so instead of a box for each.
+  const none = !keys.some(k => byDay.get(k).length);
+  const nothing = `<p class="empty">Nothing logged${ui.filters.size ? ' for this filter' : ''}`;
+  const blocks = none ? `<div class="panel">${nothing} in these ${ui.days} days.</p></div>` : keys.map(k => {
     const list = byDay.get(k).slice().reverse(); const d = m.days.get(k); const n0 = m.nights.get(k); const n = n0?.segs.length ? n0 : null;
     // The day at a glance: each total beside its picture, read out in words.
     const bit = (p, text, said) => `<span>${pic(p, 20)}<span aria-hidden="true">${esc(text)}</span><span class="sr">${esc(said)}</span></span>`;
@@ -41,7 +44,7 @@ export function render(root) {
     if (d?.napH) bits.push(bit('nap', `${d.napH.toFixed(1)} h`, `${d.napH.toFixed(1)} hours of naps`));
     if (n) bits.push(bit('moon', hhmm(n.bed), `night from ${hhmm(n.bed)}`));
     return `<div class="daylabel"><span>${esc(dayLabel(k))}</span><span class="daybits">${bits.join('')}</span></div>
-      <div class="panel" style="padding:2px 12px">${list.length ? `<div class="entries">${list.map(entryRow).join('')}</div>` : `<p class="empty">Nothing logged${ui.filters.size ? ' for this filter' : ''}.</p>`}</div>`;
+      <div class="panel" style="padding:2px 12px">${list.length ? `<div class="entries">${list.map(entryRow).join('')}</div>` : `${nothing}.</p>`}</div>`;
   }).join('');
   root.innerHTML = `
     <section class="h-tools">

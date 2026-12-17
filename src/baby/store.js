@@ -51,13 +51,15 @@ export function init(opts) {
     state.loaded = true; notify();
   }
   state.outbox = LS.get(OUTBOX) || [];
-  (async () => {
-    try { await refreshBaby(); await refreshEvents(); subscribe(); flush(); }
-    catch (e) { console.warn('baby init failed', e); state.error = state.error || 'load'; notify(); }
-  })();
+  reload();
   addEventListener('online', flush);
   setInterval(flush, 30000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshEvents(); flush(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (state.error === 'load') reload(); else refreshEvents(); flush(); } });
+}
+/** First load, and "Try again" after it failed. state.error is 'load' only while there is nothing to show instead. */
+export async function reload() {
+  try { await refreshBaby(); await refreshEvents(); subscribe(); flush(); }
+  catch (e) { console.warn('baby init failed', e); if (!state.loaded) state.error = 'load'; notify(); }
 }
 export function setMembers(list) {
   const m = {}; for (const p of list) m[p.id] = { name: p.name || 'Someone', color: p.color || '#8A9693', role: p.role };
@@ -90,10 +92,10 @@ export async function refreshEvents() {
     for (const r of rows) next.set(r.id, pendingIds.has(r.id) && state.events.has(r.id) ? state.events.get(r.id) : hydrate(r));
     for (const o of state.outbox) if (o.type === 'upsert' && state.events.has(o.id)) next.set(o.id, state.events.get(o.id));
     for (const o of state.outbox) if (o.type === 'delete') next.delete(o.id);
-    state.events = next; state.loaded = true; state.status = state.outbox.length ? 'pending' : 'ok';
+    state.events = next; state.loaded = true; state.error = null; state.status = state.outbox.length ? 'pending' : 'ok';
     saveCache(); notify();
   } catch (e) {
-    console.warn('refresh failed', e); state.status = navigator.onLine ? 'error' : 'offline'; state.loaded = true; notify();
+    console.warn('refresh failed', e); state.status = navigator.onLine ? 'error' : 'offline'; if (!state.loaded) state.error = 'load'; notify();
   }
 }
 let cacheTimer;
