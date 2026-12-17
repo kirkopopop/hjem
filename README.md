@@ -37,6 +37,13 @@ signed in as the person:
 - `POST /rest/v1/rpc/log_habit` `{"p_habit_id": "…", "p_action": "add"}`: one tap (`step`), added
   atomically; returns the habit's new row. For yes/no habits the action is `check`, for avoid `slip`.
 
+Reminders: times on yes/no habits become Web Push notifications on the devices where the person turned them
+on. `pg_cron` runs `send_habit_reminders()` every minute; when a dose is due it calls the Edge Function
+`supabase/functions/habit-reminders`, which claims the dose (once, at most an hour late) and sends it. The
+function makes its own signing keys on first use and keeps them in `app_secrets`; replacing them cuts off every
+device. Works in Chrome/Edge/Firefox, an app installed from them, and iPhone once hjem is on the Home Screen;
+not inside a plain Android WebView. Test: `supabase/tests/habit_reminders.sql` (always rolls back).
+
 "Today" follows `habit_settings.timezone`, which the app sets from the device it was last opened on.
 
 ## Getting Started

@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { useApp } from "./AppProvider";
 import { HabitIcon } from "./HabitRows";
 import { Icon } from "./Icon";
+import { ReminderRow } from "./ReminderRow";
 import { BLANK, HABIT_KINDS, HABIT_PICS, oneEmoji, weekdayName, type Dose, type Habit, type HabitDraft, type HabitKind } from "@/lib/habits";
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
@@ -164,7 +165,7 @@ export function HabitSheet({ habit, start, nextPosition, onClose }: { habit: Hab
                 {t("doseAdd")}
               </button>
             )}
-            <p className="small muted habit-hint">{t("habitTimesHint")}</p>
+            {doses.some((d) => d.time) ? <ReminderRow /> : <p className="small muted habit-hint">{t("habitTimesHint")}</p>}
           </div>
         )}
 

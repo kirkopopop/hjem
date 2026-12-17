@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { turnOffPush } from "@/lib/push";
 import { supabase } from "@/lib/supabase/client";
 import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
@@ -85,6 +86,7 @@ export default function SettingsPage() {
 
   async function signOut() {
     // This device only: a global sign-out would also revoke the Claude connector's session.
+    if (userId) await turnOffPush(userId).catch(() => {});
     await supabase().auth.signOut({ scope: "local" });
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose: drops every in-memory store of the signed-out session
     window.location.assign("/login");

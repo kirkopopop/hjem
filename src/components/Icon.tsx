@@ -109,6 +109,12 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z" />
+      <path d="M10 21h4" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />
