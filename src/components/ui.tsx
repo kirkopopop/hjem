@@ -1,6 +1,7 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
+import { useApp } from "./AppProvider";
 import { Icon } from "./Icon";
 import { Pic } from "./Pic";
 import { buzz } from "@/lib/prefs";
@@ -82,6 +83,37 @@ export function EmptyState({
       <span className="empty-title">{title}</span>
       {hint && <span className="empty-hint">{hint}</span>}
       {action}
+    </div>
+  );
+}
+
+/** Shown in place of a list that couldn't be loaded, so it never passes for an empty one. */
+export function LoadError({ onRetry, hint, compact = false }: { onRetry: () => Promise<unknown>; hint?: string; compact?: boolean }) {
+  const { t } = useApp();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="alert">
+      <EmptyState
+        pics={["mobile"]}
+        title={t("loadFailed")}
+        hint={hint ?? t("loadFailedHint")}
+        compact={compact}
+        action={
+          <button
+            type="button"
+            className="btn soft"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onRetry();
+              setBusy(false);
+            }}
+          >
+            <Icon name="repeat" size={18} />
+            {busy ? t("working") : t("tryAgain")}
+          </button>
+        }
+      />
     </div>
   );
 }

@@ -10,13 +10,17 @@ import { BabyCard } from "@/components/BabyCard";
 import { CleaningCard, useCleaning } from "@/components/CleaningCard";
 import { HabitCard } from "@/components/HabitCard";
 import { WhoPicker } from "@/components/WhoPicker";
-import { EmptyState, ProgressRing, SkeletonRows } from "@/components/ui";
+import { EmptyState, LoadError, ProgressRing, SkeletonRows } from "@/components/ui";
 import { HomeScene } from "@/components/HomeScene";
+import { reload as reloadBaby } from "@/baby/store";
+import { useBaby } from "@/baby/useBaby";
 import { dur } from "@/baby/util";
 import { eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
 import { addDays, daysFromToday, formatDayMonth, intlLocale, localISODate } from "@/lib/dates";
 import { compareTasks } from "@/lib/tasks";
+import { useCheckIn } from "@/lib/useHabits";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 import type { Task } from "@/lib/types";
 
 function greetingKey(h: number) {
@@ -32,15 +36,18 @@ export default function HomePage() {
   const [now, setNow] = useState(() => new Date());
   const today = localISODate(now);
   const tomorrow = addDays(today, 1);
-  const { calendars, events, loaded: calLoaded } = useCalendarData(today, tomorrow);
+  const { calendars, events, loaded: calLoaded, failed: calFailed, reload: reloadCalendar } = useCalendarData(today, tomorrow);
   const { hidden } = useHiddenCalendars();
-  const cleaning = useCleaning();
+  const { failed: cleaningFailed, ...cleaning } = useCleaning();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [doneToday, setDoneToday] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const { loaded, failed, settle } = useLoadState();
   const [leaving, setLeaving] = useState<string[]>([]);
   const [picking, setPicking] = useState<{ task: Task; el: Element | null } | null>(null);
   const isDevice = member(userId)?.role === "device";
+  // Paused and unscheduled habits are loaded too, only to tell "nothing today" from "no habits yet".
+  const checkIn = useCheckIn(today, { all: true, off: isDevice });
+  const baby = useBaby();
 
   // Clock: refresh every 20 seconds.
   useEffect(() => {
@@ -62,11 +69,10 @@ export default function HomePage() {
         .eq("status", "done")
         .gte("completed_at", midnight.toISOString()),
     ]);
-    if (open.error) fail(open.error.message);
-    else setTasks((open.data ?? []) as Task[]);
-    if (!done.error) setDoneToday(done.count ?? 0);
-    setLoaded(true);
-  }, [hid, today, fail]);
+    if (!settle(open.error ?? done.error)) return;
+    setTasks((open.data ?? []) as Task[]);
+    setDoneToday(done.count ?? 0);
+  }, [hid, today, settle]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount (and again after midnight)
@@ -183,8 +189,17 @@ export default function HomePage() {
   const soon = untilNext > 0 ? t("inTime", { time: dur(untilNext) }) : t("happeningNow");
 
   // A card with nothing in it is left out; when both are empty, one line says so.
-  const showTasks = !loaded || todayTasks.length > 0 || doneToday > 0;
-  const showAgenda = !calLoaded || agenda.length > 0 || ongoing.length > 0;
+  const showTasks = !failed && (!loaded || todayTasks.length > 0 || doneToday > 0);
+  const showAgenda = !calFailed && (!calLoaded || agenda.length > 0 || ongoing.length > 0);
+
+  // What couldn't be loaded is named in one place, rather than left out as if there were none.
+  const missing = [
+    failed && { name: t("tasks"), load },
+    calFailed && { name: t("navCalendar"), load: reloadCalendar },
+    cleaningFailed && { name: t("cleaning"), load: cleaning.load },
+    checkIn.failed && { name: t("myHabits"), load: checkIn.reload },
+    baby.error === "load" && { name: t("navBaby"), load: reloadBaby },
+  ].filter((x) => !!x);
 
   return (
     <div className="home">
@@ -203,7 +218,18 @@ export default function HomePage() {
           <CleaningCard {...cleaning} today={today} />
         </div>
         <div className="home-col">
-          {!isDevice && <HabitCard today={today} now={now} />}
+          {missing.length > 0 && (
+            <section className="card home-card">
+              <LoadError
+                compact
+                hint={t("loadFailedParts", { parts: missing.map((x) => x.name).join(", ") })}
+                onRetry={async () => {
+                  await Promise.all(missing.map((x) => x.load()));
+                }}
+              />
+            </section>
+          )}
+          {!isDevice && <HabitCard checkIn={checkIn} now={now} />}
           {showTasks && (
             <section className="card home-card" aria-labelledby="h-tasks">
               <div className="card-head">
@@ -252,7 +278,7 @@ export default function HomePage() {
               ))}
             </section>
           )}
-          {!showTasks && !showAgenda && (
+          {!showTasks && !showAgenda && !missing.length && (
             <section className="card home-card">
               <EmptyState compact pics={["plant"]} title={t("allClearTitle")} hint={t("homeClear")} />
             </section>

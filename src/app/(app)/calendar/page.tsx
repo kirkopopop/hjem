@@ -6,7 +6,7 @@ import { useApp } from "@/components/AppProvider";
 import { Icon } from "@/components/Icon";
 import { EventSheet } from "@/components/EventSheet";
 import { TimeGrid } from "@/components/TimeGrid";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, LoadError } from "@/components/ui";
 import { calendarLabel, eventsOnDay, useCalendarData, useHiddenCalendars } from "@/lib/calendar";
 import { addDays, daysFromToday, formatDayMonth, formatWeekday, intlLocale, localISODate, mondayOf } from "@/lib/dates";
 
@@ -20,7 +20,7 @@ export default function CalendarPage() {
   const [adding, setAdding] = useState(false);
   const monday = mondayOf(selected);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(monday, i)), [monday]);
-  const { calendars, events, loaded, syncing, sync } = useCalendarData(week[0], week[6]);
+  const { calendars, events, loaded, failed, syncing, sync, reload } = useCalendarData(week[0], week[6]);
   const { hidden, toggle } = useHiddenCalendars();
 
   // Each device remembers its preferred view (e.g. Week on the wall tablet).
@@ -169,7 +169,9 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {view === "day" ? (
+      {failed ? (
+        <LoadError onRetry={reload} />
+      ) : view === "day" ? (
         <TimeGrid days={[selected]} events={visibleEvents} calendars={byId} showHeader={false} />
       ) : (
         <TimeGrid

@@ -118,7 +118,8 @@ export function MealSheet({
       portions,
       ingredients: cleaned,
       notes: notes.trim() || null,
-      cooked,
+      // The switch is hidden for a day still to come, so one left on from before doesn't count.
+      cooked: cooked && (canBeCooked || date === meal?.date),
     };
     const { error } = isNew
       ? await sb.from("meals").insert({ ...fields, household_id: household.id, created_by: userId })

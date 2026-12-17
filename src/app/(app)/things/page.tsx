@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useApp, type Member } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
-import { EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState, LoadError, Skeleton } from "@/components/ui";
 import { Pic, PicTile } from "@/components/Pic";
 import { thingPic } from "@/lib/pics";
 import { WishSheet, type ForWhom } from "@/components/WishSheet";
@@ -14,6 +14,7 @@ import { usePhotoUrls } from "@/lib/wishPhotos";
 import { compareWishes, formatMoney, hostOf } from "@/lib/things";
 import { formatDayMonth } from "@/lib/dates";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 
 const BOUGHT_PREVIEW = 5;
 const ALL = "all";
@@ -57,7 +58,7 @@ function BoughtPrompt({ item, photo, onTrack, onClose }: { item: WishItem; photo
 export default function WishlistPage() {
   const { t, locale, userId, household, members, member, notify, fail, celebrate } = useApp();
   const [items, setItems] = useState<WishItem[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { loaded, failed, settle } = useLoadState();
   const [filter, setFilter] = useState<string>(ALL);
   const [editing, setEditing] = useState<WishItem | null | "new">(null);
   const [prompt, setPrompt] = useState<WishItem | null>(null);
@@ -86,10 +87,9 @@ export default function WishlistPage() {
         .order("bought_at", { ascending: false })
         .limit(50),
     ]);
-    if (wanted.error) fail(wanted.error.message);
+    if (!settle(wanted.error ?? bought.error)) return;
     setItems([...((wanted.data ?? []) as WishItem[]), ...((bought.data ?? []) as WishItem[])]);
-    setLoaded(true);
-  }, [hid, fail]);
+  }, [hid, settle]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
@@ -258,7 +258,8 @@ export default function WishlistPage() {
         </p>
       )}
 
-      {!loaded && (
+      {failed && <LoadError onRetry={load} />}
+      {!loaded && !failed && (
         <ul className="wish-grid" aria-hidden="true">
           {[0, 1, 2, 3].map((i) => (
             <li key={i}>

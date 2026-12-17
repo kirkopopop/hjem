@@ -83,7 +83,7 @@ function sleepTab(m, st, prev) {
       ${kpiTile('Awake before bed', fmt1(st.gapH), 'h', delta(st.gapH, prev.gapH, ' h'))}
       ${kpiTile('Naps', fmt1(st.naps), '/day', `${fmt1(st.napH)} h in total`)}
     </div></section>
-    <section><div class="panel"><h3>When he sleeps</h3><div class="sub">Weekly medians. Shaded: target bedtime window.</div><div class="chart" id="c-clock"></div>
+    <section><div class="panel"><h3>When ${esc(state.baby.name)} sleeps</h3><div class="sub">Weekly medians. Shaded: target bedtime window.</div><div class="chart" id="c-clock"></div>
       <div class="legend"><span><i class="sw line" style="background:var(--night)"></i>Bedtime</span><span><i class="sw line" style="background:var(--nap)"></i>Last nap ends</span></div>
       <h3 style="margin-top:18px">Wake-up</h3><div class="sub">Weekly median of the morning wake-up</div><div class="chart" id="c-wake"></div></div></section>
     <div class="grid2" style="margin-top:12px">
@@ -110,7 +110,7 @@ function feedingTab(m, st, prev, from, to) {
       ${kpiTile('Nappies', nd.nappyDays ? fmt1(nd.nappies) : '–', '/day', nd.nappyDays ? `${fmt1(nd.poops)} poopy, on ${nd.nappyDays} logged days` : 'not logged in this period')}
     </div></section>
     <div class="grid2" style="margin-top:12px">
-      <div class="panel"><h3>Milk per day</h3><div class="sub">Weekly average, ml. Shaded: Danish guideline for his age.</div><div class="chart" id="c-ml"></div></div>
+      <div class="panel"><h3>Milk per day</h3><div class="sub">Weekly average, ml. Shaded: Danish guideline for ${esc(state.baby.name)}’s age.</div><div class="chart" id="c-ml"></div></div>
       <div class="panel"><h3>Feeds per day</h3><div class="sub">Bottles and nursing sessions, weekly average</div><div class="chart" id="c-feeds"></div>
         <div class="legend"><span><i class="sw" style="background:var(--bottle)"></i>Bottles</span>${series(m, from, to, 'week').some(w => w.nursing) ? '<span><i class="sw" style="background:var(--nurse)"></i>Nursing</span>' : ''}</div></div>
       <div class="panel"><h3>Solid meals per day</h3><div class="sub">Weekly average since solids started</div><div class="chart" id="c-solids"></div></div>

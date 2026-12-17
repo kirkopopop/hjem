@@ -8,7 +8,7 @@ import { MealSheet } from "@/components/MealSheet";
 import { RecipeSheet } from "@/components/RecipeSheet";
 import { RecipeView } from "@/components/RecipeView";
 import { RecipeArt, RecipeMeta } from "@/components/RecipeBits";
-import { EmptyState, ProgressRing, Skeleton } from "@/components/ui";
+import { EmptyState, LoadError, ProgressRing, Skeleton } from "@/components/ui";
 import { Pic, PicTile } from "@/components/Pic";
 import { groceryPic } from "@/lib/pics";
 import { buzz } from "@/lib/prefs";
@@ -18,6 +18,7 @@ import { CATEGORY_ORDER, guessCategory } from "@/lib/grocery";
 import { aggregateIngredients, fmtQty, groceryKey, parseIngredient } from "@/lib/ingredients";
 import type { Key } from "@/lib/i18n";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 import type { GroceryCategory, GroceryItem, Meal, MealSlot, Recipe } from "@/lib/types";
 
 const SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
@@ -27,8 +28,6 @@ type Editing = { meal: Meal | null; date: string; slot: MealSlot; recipe?: Recip
 export default function MealsPage() {
   const { t, locale, userId, household, member, members, notify, fail, celebrate } = useApp();
   const [view, setView] = useState<View>("plan");
-  const [recipesLoaded, setRecipesLoaded] = useState(false);
-  const [itemsLoaded, setItemsLoaded] = useState(false);
   const [offset, setOffset] = useState(0);
   const [meals, setMeals] = useState<Meal[]>([]);
   const [items, setItems] = useState<GroceryItem[]>([]);
@@ -40,25 +39,27 @@ export default function MealsPage() {
   const hid = household?.id;
   const days = useMemo(() => weekDates(offset), [offset]);
 
+  const { loaded: mealsLoaded, failed: mealsFailed, settle: settleMeals } = useLoadState(days[0]);
+  const { loaded: itemsLoaded, failed: itemsFailed, settle: settleItems } = useLoadState();
+  const { loaded: recipesLoaded, failed: recipesFailed, settle: settleRecipes } = useLoadState();
+
   const loadMeals = useCallback(async () => {
     if (!hid) return;
-    const { data } = await supabase().from("meals").select("*").eq("household_id", hid).gte("date", days[0]).lte("date", days[6]);
-    setMeals((data ?? []) as Meal[]);
-  }, [hid, days]);
+    const { data, error } = await supabase().from("meals").select("*").eq("household_id", hid).gte("date", days[0]).lte("date", days[6]);
+    if (settleMeals(error)) setMeals((data ?? []) as Meal[]);
+  }, [hid, days, settleMeals]);
 
   const loadItems = useCallback(async () => {
     if (!hid) return;
-    const { data } = await supabase().from("grocery_items").select("*").eq("household_id", hid).eq("archived", false).order("created_at");
-    setItems((data ?? []) as GroceryItem[]);
-    setItemsLoaded(true);
-  }, [hid]);
+    const { data, error } = await supabase().from("grocery_items").select("*").eq("household_id", hid).eq("archived", false).order("created_at");
+    if (settleItems(error)) setItems((data ?? []) as GroceryItem[]);
+  }, [hid, settleItems]);
 
   const loadRecipes = useCallback(async () => {
     if (!hid) return;
-    const { data } = await supabase().from("recipes").select("*").eq("household_id", hid).order("title");
-    setRecipes((data ?? []) as Recipe[]);
-    setRecipesLoaded(true);
-  }, [hid]);
+    const { data, error } = await supabase().from("recipes").select("*").eq("household_id", hid).order("title");
+    if (settleRecipes(error)) setRecipes((data ?? []) as Recipe[]);
+  }, [hid, settleRecipes]);
 
   // Deep links such as /meals?view=groceries from the home screen.
   useEffect(() => {
@@ -125,7 +126,8 @@ export default function MealsPage() {
    * needed are removed unless already ticked off. Items you added by hand stay.
    */
   async function updateGroceries() {
-    if (!hid || !userId) return;
+    // Without the plan and the list, everything planned would look like it is no longer needed.
+    if (!hid || !userId || !mealsLoaded || !itemsLoaded) return;
     setSyncing(true);
     const week = days[0];
     const today = localISODate();
@@ -275,7 +277,8 @@ export default function MealsPage() {
         </button>
       </div>
 
-      {view === "plan" && (
+      {view === "plan" && mealsFailed && <LoadError onRetry={loadMeals} />}
+      {view === "plan" && !mealsFailed && (
         <>
           <ul className="plan-grid stagger" key={offset}>
             {days.map((date) => {
@@ -336,7 +339,7 @@ export default function MealsPage() {
                 <h2 id="week-card-h" className="week-card-num">{t("dinnersPlanned", { n: dinnerDays })}</h2>
                 {weekAvg != null && <span className="week-card-meta">{t("weekKcal", { n: fmtN(weekAvg) })}</span>}
               </div>
-              <button type="button" className="btn" onClick={updateGroceries} disabled={syncing}>
+              <button type="button" className="btn" onClick={updateGroceries} disabled={syncing || !mealsLoaded || !itemsLoaded}>
                 <Icon name="cart" size={18} />
                 {syncing ? t("working") : t("updateGroceriesShort")}
               </button>
@@ -347,8 +350,8 @@ export default function MealsPage() {
 
       {view === "groceries" && (
         <>
-          <Groceries items={items} loaded={itemsLoaded} reload={loadItems} label={label} unitLabel={unitLabel} />
-          <button type="button" className="btn soft block" style={{ marginTop: 14 }} onClick={updateGroceries} disabled={syncing}>
+          <Groceries items={items} loaded={itemsLoaded} failed={itemsFailed} reload={loadItems} label={label} unitLabel={unitLabel} />
+          <button type="button" className="btn soft block" style={{ marginTop: 14 }} onClick={updateGroceries} disabled={syncing || !mealsLoaded || !itemsLoaded}>
             <Icon name="repeat" size={18} />
             {syncing ? t("working") : t("updateGroceries")}
           </button>
@@ -359,6 +362,8 @@ export default function MealsPage() {
         <Recipes
           recipes={recipes}
           loaded={recipesLoaded}
+          failed={recipesFailed}
+          reload={loadRecipes}
           onOpen={setRecipeViewing}
           onNew={() => setRecipeEditing("new")}
           onRestore={async () => {
@@ -427,12 +432,16 @@ type Filter = "all" | "breakfast" | "main" | "healthy" | "everyday" | "comfort" 
 function Recipes({
   recipes,
   loaded,
+  failed,
+  reload,
   onOpen,
   onNew,
   onRestore,
 }: {
   recipes: Recipe[];
   loaded: boolean;
+  failed: boolean;
+  reload: () => Promise<void>;
   onOpen: (r: Recipe) => void;
   onNew: () => void;
   onRestore: () => void;
@@ -485,7 +494,8 @@ function Recipes({
           </button>
         ))}
       </div>
-      {!loaded && (
+      {failed && <LoadError onRetry={reload} />}
+      {!loaded && !failed && (
         <ul className="recipe-grid" aria-label={t("loading")}>
           {Array.from({ length: 8 }, (_, i) => (
             <li key={i} className="recipe-card" style={{ pointerEvents: "none" }}>
@@ -539,12 +549,14 @@ const GROCERY_VIEW_KEY = "hjem-grocery-view";
 function Groceries({
   items,
   loaded,
+  failed,
   reload,
   label,
   unitLabel,
 }: {
   items: GroceryItem[];
   loaded: boolean;
+  failed: boolean;
   reload: () => Promise<void>;
   label: (c: GroceryCategory) => string;
   unitLabel: (u: string) => string;
@@ -734,7 +746,8 @@ function Groceries({
       </form>
 
       {loaded && groups.length === 0 && <EmptyState pics={["bread", "milk", "apple"]} title={t("emptyGroceriesTitle")} hint={t("emptyGroceries")} />}
-      {!loaded && (
+      {failed && <LoadError onRetry={reload} />}
+      {!loaded && !failed && (
         <ul className="g-grid" aria-label={t("loading")}>
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i}>

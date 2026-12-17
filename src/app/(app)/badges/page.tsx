@@ -6,7 +6,8 @@ import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
 import { BADGES, badgeDesc, badgeName, type BadgeDef, type Metric } from "@/lib/badges";
 import type { BadgeRow } from "@/lib/types";
-import { ProgressRing } from "@/components/ui";
+import { LoadError, ProgressRing } from "@/components/ui";
+import { useLoadState } from "@/lib/useLoadState";
 import { intlLocale } from "@/lib/dates";
 
 type Counts = Record<Metric, number>;
@@ -16,7 +17,7 @@ export default function BadgesPage() {
   const { t, locale, userId, household, members, badgeTick } = useApp();
   const [earned, setEarned] = useState<BadgeRow[]>([]);
   const [counts, setCounts] = useState<Counts>(ZERO);
-  const [loaded, setLoaded] = useState(false);
+  const { loaded, failed, settle } = useLoadState();
   const hid = household?.id;
 
   const load = useCallback(async () => {
@@ -36,6 +37,7 @@ export default function BadgesPage() {
       sb.from("meals").select("id", head).eq("household_id", hid).eq("created_by", userId),
       sb.from("grocery_items").select("id", head).eq("household_id", hid).eq("checked", true).eq("checked_by", userId),
     ]);
+    if (!settle([b, myDone, teamDone, myCooked, myPlanned, myTicked].find((r) => r.error)?.error)) return;
     setEarned((b.data ?? []) as BadgeRow[]);
     setCounts({
       myDone: myDone.count ?? 0,
@@ -44,8 +46,7 @@ export default function BadgesPage() {
       myPlanned: myPlanned.count ?? 0,
       myTicked: myTicked.count ?? 0,
     });
-    setLoaded(true);
-  }, [hid, userId]);
+  }, [hid, userId, settle]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount and when a badge arrives
@@ -111,11 +112,23 @@ export default function BadgesPage() {
     .map((d) => ({ d, p: counts[d.metric!] / d.target! }))
     .sort((a, b) => b.p - a.p)[0];
 
+  const head = (
+    <div className="page-head">
+      <h1 className="page-title">{t("badges")}</h1>
+    </div>
+  );
+  if (failed) {
+    return (
+      <>
+        {head}
+        <LoadError onRetry={load} />
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="page-head">
-        <h1 className="page-title">{t("badges")}</h1>
-      </div>
+      {head}
 
       <section className="card badges-hero">
         <ProgressRing value={loaded ? mineEarned / shelf : 0} size={78} stroke={8} label={t("badgesEarnedOf", { n: mineEarned, total: shelf })}>

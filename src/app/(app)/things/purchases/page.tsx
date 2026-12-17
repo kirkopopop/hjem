@@ -4,20 +4,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useApp } from "@/components/AppProvider";
 import { Avatar, Icon } from "@/components/Icon";
-import { EmptyState, ProgressRing, SkeletonRows } from "@/components/ui";
+import { EmptyState, LoadError, ProgressRing, SkeletonRows } from "@/components/ui";
 import { Pic } from "@/components/Pic";
 import { thingPic } from "@/lib/pics";
 import { PurchaseSheet } from "@/components/PurchaseSheet";
 import type { Purchase, PurchaseCategory } from "@/lib/types";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 import { CATEGORIES, formatLongDate, formatMoney, formatMonthYear, timeLeft, warrantyLeft, warrantyState } from "@/lib/things";
 
 type Sort = "recent" | "warranty";
 
 export default function PurchasesPage() {
-  const { t, household, member, fail } = useApp();
+  const { t, household, member } = useApp();
   const [items, setItems] = useState<Purchase[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { loaded, failed, settle } = useLoadState();
   const [editing, setEditing] = useState<Purchase | null | "new">(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<PurchaseCategory | "">("");
@@ -33,10 +34,8 @@ export default function PurchasesPage() {
       .eq("household_id", hid)
       .order("purchased_on", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false });
-    if (error) fail(error.message);
-    setItems((data ?? []) as Purchase[]);
-    setLoaded(true);
-  }, [hid, fail]);
+    if (settle(error)) setItems((data ?? []) as Purchase[]);
+  }, [hid, settle]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
@@ -158,7 +157,8 @@ export default function PurchasesPage() {
         </div>
       )}
 
-      {!loaded && <SkeletonRows n={3} h={74} />}
+      {failed && <LoadError onRetry={load} />}
+      {!loaded && !failed && <SkeletonRows n={3} h={74} />}
 
       {loaded && !items.length && (
         <EmptyState

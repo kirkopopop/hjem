@@ -25,7 +25,7 @@ export function BabyCard() {
     return () => clearInterval(id);
   }, []);
   const baby = st.baby;
-  if (!baby) return null;
+  if (!baby || !st.loaded) return null;
   const ev = events();
   const m = model(ev, st.version, baby);
   const cur = current(m, ev, now);

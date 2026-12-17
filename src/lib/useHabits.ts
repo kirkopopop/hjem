@@ -6,6 +6,7 @@ import { useApp } from "@/components/AppProvider";
 import { applyAction, checkInOrder, type HabitAction, type HabitDay } from "./habits";
 import { keepPush } from "./push";
 import { useLiveSync } from "./useLiveSync";
+import { useLoadState } from "./useLoadState";
 
 export type HabitSettings = { timezone: string | null; skipped_templates: string[] };
 
@@ -26,10 +27,11 @@ export async function loadHabitSettings(userId: string): Promise<HabitSettings> 
 
 let askedForBadges = false;
 
-/** The check-in list for `day`, with taps that show at once. `rows` is null until loaded. */
-export function useCheckIn(day: string, { all = false, onLogged }: { all?: boolean; onLogged?: () => void } = {}) {
+/** The check-in list for `day`, with taps that show at once. `rows` is null until loaded. `off` loads nothing (the wall tablet has no habits). */
+export function useCheckIn(day: string, { all = false, off = false, onLogged }: { all?: boolean; off?: boolean; onLogged?: () => void } = {}) {
   const { userId, fail } = useApp();
   const [rows, setRows] = useState<HabitDay[] | null>(null);
+  const { failed, settle } = useLoadState(day);
   const [order, setOrder] = useState<string[]>([]);
   const [settings, setSettings] = useState<HabitSettings | null>(null);
   // Taps not yet answered. Until the last one is, what is on screen is newer than any reload.
@@ -42,17 +44,13 @@ export function useCheckIn(day: string, { all = false, onLogged }: { all?: boole
   }, [day]);
 
   const load = useCallback(async () => {
-    if (!userId) return;
+    if (!userId || off) return;
     const s = await loadHabitSettings(userId);
     const { data, error } = await supabase().rpc("habits_today", { p_day: day, p_all: all });
     if (dayRef.current !== day) return;
     setSettings(s);
     keepPush(userId);
-    if (error) {
-      fail(error.message);
-      setRows((prev) => prev ?? []);
-      return;
-    }
+    if (!settle(error)) return;
     if (pending.current > 0) return;
     const list = (data ?? []) as HabitDay[];
     setRows(list);
@@ -61,13 +59,12 @@ export function useCheckIn(day: string, { all = false, onLogged }: { all?: boole
       askedForBadges = true;
       supabase().rpc("refresh_habit_badges").then();
     }
-  }, [userId, day, all, fail]);
+  }, [userId, day, all, off, settle]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount and when the day changes
     load();
   }, [load]);
-  useLiveSync(userId, channel, { habits: load, habit_logs: load }, { column: "user_id" });
+  useLiveSync(off ? null : userId, channel, { habits: load, habit_logs: load }, { column: "user_id" });
 
   // Settled habits sink to the bottom, but only once the taps stop: a row must not move from under a finger.
   useEffect(() => {
@@ -106,5 +103,5 @@ export function useCheckIn(day: string, { all = false, onLogged }: { all?: boole
   const at = new Map(order.map((id, i) => [id, i]));
   // Rows of another day are never shown (or tapped) while the chosen one loads.
   const sorted = rows && (!rows.length || rows[0].day === day) && [...rows].sort((a, b) => (at.get(a.id) ?? 999) - (at.get(b.id) ?? 999) || a.position - b.position);
-  return { rows: sorted || null, act, settings, setSettings, reload: load };
+  return { rows: sorted || null, act, failed, settings, setSettings, reload: load };
 }

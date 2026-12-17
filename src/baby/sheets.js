@@ -64,7 +64,7 @@ export function sleepSheet(existing) {
       root.querySelector('#f-start').addEventListener('change', () => { if (!existing) { const d = timeOf(root, 'f-start'); if (d) root.querySelectorAll('[data-seg="type"] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === autoNight(d)))); } });
       bindCommon(root, close, existing, () => {
         const st = timeOf(root, 'f-start'); const en = run.checked ? null : timeOf(root, 'f-end');
-        if (!st) return 'Add the time he fell asleep.';
+        if (!st) return `Add the time ${state.baby.name} fell asleep.`;
         if (!run.checked && !en) return 'Add a wake-up time or tick “Still asleep”.';
         if (en && en <= st) return 'Wake-up has to be after falling asleep.';
         if (en && en - st > 16 * 3600e3) return 'That is longer than 16 hours. Check the dates.';

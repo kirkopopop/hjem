@@ -11,14 +11,16 @@ import { planCleaning, type CleaningItem } from "@/lib/cleaning";
 import { localISODate } from "@/lib/dates";
 import { deviceIcon } from "@/lib/things";
 import { useLiveSync } from "@/lib/useLiveSync";
+import { useLoadState } from "@/lib/useLoadState";
 import type { CleaningRoutine, PurchaseCategory } from "@/lib/types";
 
 type Row = CleaningRoutine & { purchase: { name: string; category: PurchaseCategory } | null };
 
 /** The household's cleaning routines, kept in step with the other devices. Null until loaded. */
 export function useCleaning() {
-  const { household, fail } = useApp();
+  const { household } = useApp();
   const hid = household?.id;
+  const { failed, settle } = useLoadState();
   const [rows, setRows] = useState<Row[] | null>(null);
   const load = useCallback(async () => {
     if (!hid) return;
@@ -27,16 +29,14 @@ export function useCleaning() {
       .select("*, purchase:purchases(name, category)")
       .eq("household_id", hid)
       .order("created_at");
-    if (error) fail(error.message);
-    // Keep what is on screen if a refresh fails.
-    setRows((prev) => (error ? (prev ?? []) : ((data ?? []) as Row[])));
-  }, [hid, fail]);
+    if (settle(error)) setRows((data ?? []) as Row[]);
+  }, [hid, settle]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
     load();
   }, [load]);
   useLiveSync(hid, "cleaning", { cleaning_routines: load, purchases: load });
-  return { rows, setRows, load };
+  return { rows, setRows, load, failed };
 }
 
 /** A device inside a ring that empties as its next clean gets closer: gold when it is time, red when late. */
@@ -52,7 +52,7 @@ function Dial({ item: { routine: r, days, left }, size }: { item: CleaningItem<R
 }
 
 /** Home card: what needs cleaning by tomorrow, with the rest of the tracked devices as small dials below. */
-export function CleaningCard({ rows, setRows, load, today }: ReturnType<typeof useCleaning> & { today: string }) {
+export function CleaningCard({ rows, setRows, load, today }: Omit<ReturnType<typeof useCleaning>, "failed"> & { today: string }) {
   const { t, userId, member, notify, fail, celebrate } = useApp();
   const [picking, setPicking] = useState<{ row: Row; el: Element } | null>(null);
   const isDevice = member(userId)?.role === "device";

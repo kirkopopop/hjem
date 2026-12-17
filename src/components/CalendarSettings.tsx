@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { LoadError } from "./ui";
 import { useApp } from "./AppProvider";
 import { Avatar, Icon } from "./Icon";
 import { calendarLabel, useCalendarData } from "@/lib/calendar";
@@ -19,7 +20,7 @@ const NOTICES: Record<string, "calConnected" | "calCancelled" | "calError"> = {
 export function CalendarSettings() {
   const { t, locale, userId, member, notify, fail, confirm } = useApp();
   const today = localISODate();
-  const { calendars, accounts, sync, syncing, reload } = useCalendarData(today, today);
+  const { calendars, accounts, failed, sync, syncing, reload } = useCalendarData(today, today);
   const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<Record<string, boolean>>({});
   const isDevice = member(userId)?.role === "device";
@@ -88,7 +89,8 @@ export function CalendarSettings() {
           </button>
         )}
       </div>
-      {!accounts.length && <p className="lead" style={{ margin: 0 }}>{t("connectCalendarLead")}</p>}
+      {failed && <LoadError compact onRetry={reload} />}
+      {!failed && !accounts.length && <p className="lead" style={{ margin: 0 }}>{t("connectCalendarLead")}</p>}
 
       {accounts.map((a) => {
         const owner = member(a.user_id);
@@ -134,7 +136,7 @@ export function CalendarSettings() {
         );
       })}
 
-      {!isDevice && (
+      {!isDevice && !failed && (
         <button type="button" className={accounts.length ? "btn soft" : "btn"} onClick={connect} disabled={busy} style={{ alignSelf: "flex-start" }}>
           <Icon name="calendar" size={18} />
           {busy ? t("working") : t("connectGoogle")}
