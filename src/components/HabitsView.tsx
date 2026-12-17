@@ -8,6 +8,7 @@ import { HabitHistory } from "./HabitHistory";
 import { HabitIcon, HabitRows, Streak } from "./HabitRows";
 import { HabitSheet } from "./HabitSheet";
 import { Icon } from "./Icon";
+import { ReminderRow } from "./ReminderRow";
 import { EmptyState, ProgressRing, SkeletonRows } from "./ui";
 import { addDays, formatWeekday, localISODate, mondayOf } from "@/lib/dates";
 import { TEMPLATES, scheduleOf, weekCompletion, weekdayName, type DayState, type Habit, type HabitDay, type HabitDraft } from "@/lib/habits";
@@ -195,6 +196,12 @@ export function HabitsView() {
             </ul>
           </section>
         </div>
+      )}
+
+      {active.some((h) => h.doses.some((d) => d.time)) && (
+        <section className="card habit-reminders">
+          <ReminderRow />
+        </section>
       )}
 
       <div className="row habits-bar">

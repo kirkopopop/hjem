@@ -1611,3 +1611,4 @@ a.file-name { color: var(--accent-ink); text-decoration: underline; text-underli
 .habit-actions { gap: 4px; }
 .habit-actions .btn.ghost { padding: 0 8px; gap: 5px; }
 .badge-lock { display: inline-flex; margin-left: 4px; color: var(--muted); vertical-align: -1px; }
+.habit-reminders { padding: 6px 16px; }

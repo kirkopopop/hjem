@@ -22,6 +22,11 @@ export default function PrivacyPage() {
           Personal habits, your check-ins and notes on them, and the time zone of your device are stored too. Only you can see
           them in the app; other members of your household cannot.
         </p>
+        <p style={{ margin: 0 }}>
+          If you turn on habit reminders, we store your browser&apos;s notification address. Each reminder carries the
+          habit&apos;s name and time, encrypted, through your browser&apos;s notification service (Google, Apple, Mozilla or
+          Microsoft). It can show on your lock screen. Turning reminders off or signing out removes the address.
+        </p>
         <h2 style={{ fontSize: 18 }}>How Google data is used</h2>
         <p style={{ margin: 0 }}>
           Calendar data is read only to show your events to members of your own household, and is written only when you add an

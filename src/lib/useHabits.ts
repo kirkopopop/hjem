@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useApp } from "@/components/AppProvider";
 import { applyAction, checkInOrder, type HabitAction, type HabitDay } from "./habits";
+import { keepPush } from "./push";
 import { useLiveSync } from "./useLiveSync";
 
 export type HabitSettings = { timezone: string | null; skipped_templates: string[] };
@@ -46,6 +47,7 @@ export function useCheckIn(day: string, { all = false, onLogged }: { all?: boole
     const { data, error } = await supabase().rpc("habits_today", { p_day: day, p_all: all });
     if (dayRef.current !== day) return;
     setSettings(s);
+    keepPush(userId);
     if (error) {
       fail(error.message);
       setRows((prev) => prev ?? []);
